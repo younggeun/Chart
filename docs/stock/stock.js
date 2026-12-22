@@ -13,7 +13,7 @@
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -210,8 +210,8 @@
       zones.push({name, x0, y1, h, col, dash});
     };
     if (S.on.ob) for (const q of I.ob) {
-      const col = q.up ? css.up : css.dn;
-      zone('OB', Math.max(0, x(q.i) - view.bw / 2), y(q.hi), y(q.lo), col, 0.1, [5, 3]);
+      const col = q.up ? css.obu : css.obd;
+      zone('OB', Math.max(0, x(q.i) - view.bw / 2), y(q.hi), y(q.lo), col, 0.16, [5, 3]);
       tags.push({y: y(q.up ? q.hi : q.lo), t: comma(q.up ? q.hi : q.lo), col, w: 2});
     }
     // FVG
@@ -232,8 +232,8 @@
     const F = S.on.fib && I.fib, fibs = [];
     if (F) {
       const x0 = Math.min(x(F.a.i), x(F.b.i)), P = (r) => F.b.p + (F.a.p - F.b.p) * r;
-      // 단계 사이를 옅게 칠한다. 50~61.8%만 조금 진하게
-      C.LEVELS.slice(1).forEach((r, k) => {
+      // 단계 사이를 옅게 칠한다. 50~61.8%만 조금 진하게. FVG·오더블록을 켜면 색이 섞이므로 선만 남긴다
+      if (!S.on.fvg && !S.on.ob) C.LEVELS.slice(1).forEach((r, k) => {
         const s = C.LEVELS[k]; if (P(r) <= 0 || P(s) <= 0) return;
         const y1 = y(P(r)), y2 = y(P(s)); g.fillStyle = fcol(r); g.globalAlpha = r === 0.618 ? 0.17 : 0.06; g.fillRect(x0, Math.min(y1, y2), pw - x0, Math.abs(y1 - y2));
       });
