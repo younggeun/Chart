@@ -16,4 +16,4 @@ jobs:
       - run: pip install -q "requests>=2.31"
       - run: python -u -m tools.stock_data --index
       - run: python -u -m tools.check_stock
-      - run: cd docs/stock/data && tar cf - list.json | base64 -w 3000 | sed 's/^/B64 /'
+      - run: cd docs/stock/data && tar cf - list.json 000660.json.gz 005930.json.gz 035720.json.gz 278470.json.gz 247540.json.gz 278470.h1.json.gz 000660.h1.json.gz 247540.h1.json.gz 006800.json.gz | base64 -w 3000 | sed 's/^/B64 /'
