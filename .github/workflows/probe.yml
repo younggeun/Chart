@@ -3,7 +3,7 @@ name: probe-stocks
 on:
   push:
     branches: [claude/festive-newton-aqhgnb]
-    paths: [tools/stock_data.py, .github/workflows/probe.yml]
+    paths: [tools/probe_index.py, tools/stock_data.py, .github/workflows/probe.yml]
 permissions: { contents: read }
 jobs:
   sample:
@@ -14,8 +14,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q "requests>=2.31"
-      - run: python -u -m tools.stock_data --only 000660,005930,035720,122630,247540,0193T0
-      - run: |
-          cd docs/stock/data
-          python3 -c "import json;j=json.load(open('list.json'));print('LIST',len(j['items']))"
-          tar cf - . | base64 -w 3000 | sed 's/^/B64 /'
+      - run: python -u tools/probe_index.py
