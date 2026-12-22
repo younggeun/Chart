@@ -1,1 +1,4 @@
 __pycache__/
+
+# 종목 데이터는 Actions가 받아 페이지에만 올린다
+docs/stock/data/

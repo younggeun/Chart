@@ -1,18 +1,21 @@
-# 국내 전 종목 데이터 시험. 저장·배포 없음. 시험이 끝나면 지운다.
+# 화면 제작용 표본 받기. 저장·배포 없음. 끝나면 지운다.
 name: probe-stocks
 on:
   push:
     branches: [claude/festive-newton-aqhgnb]
-    paths: [tools/probe_stocks.py, .github/workflows/probe.yml]
+    paths: [tools/stock_data.py, .github/workflows/probe.yml]
 permissions: { contents: read }
 jobs:
-  probe:
+  sample:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { kind: [daily, hour] } }
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q "requests>=2.31"
-      - run: python -u -m tools.probe_stocks ${{ matrix.kind }}
+      - run: python -u -m tools.stock_data --only 000660,005930,035720,122630,247540,0193T0
+      - run: |
+          cd docs/stock/data
+          python3 -c "import json;j=json.load(open('list.json'));print('LIST',len(j['items']))"
+          tar cf - . | base64 -w 3000 | sed 's/^/B64 /'
