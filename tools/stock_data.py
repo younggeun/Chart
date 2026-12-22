@@ -3,7 +3,8 @@
 python -m tools.stock_data                      전 종목 → docs/stock/data/
 python -m tools.stock_data --only 000660,005930
 
-일봉은 네이버(수정주가)에 종가만 야후의 정규장 종가, 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
+일봉은 네이버(수정주가), 넥스트레이드 이후의 고가·저가·종가는 야후의 정규장 값.
+ 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
 네이버에 없는 앞 기록(3,000일 이전)은 야후 일봉으로 잇는다.
 종목마다 {코드}.json.gz와 1시간봉 {코드}.h1.json.gz, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
 """
@@ -82,9 +83,10 @@ def naver(code: str, timeframe: str) -> list[list]:
     return rows
 
 
-def yahoo_daily(code: str, suf: str) -> list[list]:
-    """야후 일봉 전체 (날짜, 시가, 고가, 저가, 종가, 거래량)."""
-    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="1d", period1=0,
+def yahoo_daily(code: str, suf: str, start: str = "", host: str = "query1") -> list[list]:
+    """야후 일봉 (날짜, 시가, 고가, 저가, 종가, 거래량). start가 없으면 전체."""
+    p1 = int(dt.datetime.strptime(start, "%Y%m%d").timestamp()) if start else 0
+    j = get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="1d", period1=p1,
             period2=int(time.time())).json()
     r = j["chart"]["result"][0]
     q = r["indicators"]["quote"][0]
@@ -97,8 +99,8 @@ def yahoo_daily(code: str, suf: str) -> list[list]:
 
 
 def regular_close(raw: list[list], yahoo: list[list]) -> list[list]:
-    """네이버 종가는 넥스트레이드가 생긴 뒤로 저녁 8시 마지막 가격이다 → 야후의 정규장 종가로 바꾼다.
-    야후에 없는 날은 정규장 고가·저가 안으로만 맞춘다."""
+    """네이버는 넥스트레이드가 생긴 뒤로 종가가 저녁 8시 마지막 가격이고 고가·저가에도 저녁 거래가 섞인다
+    → 야후의 정규장 값으로 바꾼다. 야후에 없는 날은 네이버 고가·저가 안으로만 맞춘다."""
     ref = {x[0]: x for x in yahoo}
     out = []
     for t, o, h, l, c, v in raw:
@@ -108,6 +110,8 @@ def regular_close(raw: list[list], yahoo: list[list]) -> list[list]:
             k = 1.0 if abs(k - 1) < 0.02 else k
             if y and l * 0.995 <= y[4] * k <= h * 1.005:
                 c = y[4] * k
+                if 0 < y[3] <= y[4] <= y[2]:
+                    h, l = min(h, y[2] * k), max(l, y[3] * k)
             c = min(h, max(l, c))
         out.append(fix(t, o, h, l, c, v))
     return out
@@ -130,9 +134,9 @@ def monday(s: str) -> str:
     return (d - dt.timedelta(days=d.weekday())).strftime("%Y%m%d")
 
 
-def yahoo_hours(code: str, suf: str, **span) -> dict[str, list]:
+def yahoo_hours(code: str, suf: str, host: str = "query1", **span) -> dict[str, list]:
     """날짜 → [(시, 시가, 고가, 저가, 종가, 거래량)]. 기간을 안 주면 최근 3년쯤."""
-    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="60m", **(span or {"range": "730d"})).json()
+    j = get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="60m", **(span or {"range": "730d"})).json()
     r = j["chart"]["result"][0]
     q = r["indicators"]["quote"][0]
     hours: dict[str, list] = {}
@@ -158,7 +162,7 @@ def fill_days(code: str, suf: str, hours: dict[str, list], daily: list[list]) ->
             spans.append([d, d])
     for a, b in spans[-6:]:
         try:
-            got = yahoo_hours(code, suf, period1=int(a.timestamp()), period2=int(b.timestamp()) + 86400)
+            got = yahoo_hours(code, suf, "query2", period1=int(a.timestamp()), period2=int(b.timestamp()) + 86400)
         except Exception:  # noqa: BLE001
             continue
         hours.update({k: v for k, v in got.items() if k in lost})
@@ -211,7 +215,7 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
 def older(yahoo: list[list], daily: list[list]) -> list[list]:
     """네이버 첫날보다 앞선 야후 일봉. 겹치는 날의 종가 비율로 가격 기준을 맞춘다."""
     first, last = daily[0][0], daily[59][0]
-    rows = [fix(*x) for x in yahoo if x[0] <= last]
+    rows = [fix(*x) for x in sorted(yahoo) if x[0] <= last]
     base = {d[0]: d[4] for d in daily[:60]}
     ratio = sorted(base[x[0]] / x[4] for x in rows if x[0] in base)
     if len(ratio) < 10:
@@ -236,6 +240,15 @@ def collect(s: dict) -> tuple[dict, dict, str]:
         yahoo = yahoo_daily(s["code"], s["suf"])
     except Exception as e:  # noqa: BLE001
         note = f"야후 일봉 {e} "
+    lost = {x[0] for x in raw if x[0] >= NXT and x[5] > 0} - {x[0] for x in yahoo}
+    if yahoo and lost:          # 야후가 가끔 며칠을 빼고 준다 → 다른 서버로 한 번 더
+        try:
+            yahoo += [x for x in yahoo_daily(s["code"], s["suf"], min(lost), "query2") if x[0] in lost]
+        except Exception:  # noqa: BLE001
+            pass
+        lost -= {x[0] for x in yahoo}
+        if lost:
+            note += f"정규장 종가 없는 날 {len(lost)} "
     full = daily = regular_close(raw, yahoo)
     if len(daily) >= 2990:      # 네이버가 주는 최대치 → 그 앞이 더 있을 수 있다
         try:
@@ -289,7 +302,7 @@ def main() -> None:
     (out / "list.json").write_text(json.dumps(
         {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "items": items}, ensure_ascii=False, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir()) / 1e6
-    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {notes[:5]}  {size:.0f}MB  {time.time() - t0:.0f}초")
+    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {notes[:6]}  {size:.0f}MB  {time.time() - t0:.0f}초")
     if len(ok) < len(todo) * 0.9:
         raise SystemExit("90%를 못 받아 멈춤")
 
