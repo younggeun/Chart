@@ -98,9 +98,9 @@ def monday(s: str) -> str:
     return (d - dt.timedelta(days=d.weekday())).strftime("%Y%m%d")
 
 
-def yahoo_hours(code: str, suf: str) -> dict[str, list]:
-    """날짜 → [(시, 시가, 고가, 저가, 종가, 거래량)]. 최근 3년쯤."""
-    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="60m", range="730d").json()
+def yahoo_hours(code: str, suf: str, **span) -> dict[str, list]:
+    """날짜 → [(시, 시가, 고가, 저가, 종가, 거래량)]. 기간을 안 주면 최근 3년쯤."""
+    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="60m", **(span or {"range": "730d"})).json()
     r = j["chart"]["result"][0]
     q = r["indicators"]["quote"][0]
     hours: dict[str, list] = {}
@@ -111,6 +111,25 @@ def yahoo_hours(code: str, suf: str) -> dict[str, list]:
         d = dt.datetime.fromtimestamp(t, KST)
         hours.setdefault(d.strftime("%Y%m%d"), []).append((d.hour, *x, q["volume"][i] or 0))
     return hours
+
+
+def fill_days(code: str, suf: str, hours: dict[str, list], daily: list[list]) -> None:
+    """야후가 가끔 며칠을 통째로 빼고 준다 → 빠진 날이 든 기간만 다시 받아 채운다."""
+    full = lambda d: any(x[0] < 13 for x in hours.get(d, [])) and any(x[0] >= 13 for x in hours.get(d, []))   # noqa: E731
+    lost = [d[0] for d in daily if d[0] >= min(hours) and d[5] > 0 and not full(d[0])]
+    spans: list[list[dt.datetime]] = []
+    for s in lost:
+        d = dt.datetime.strptime(s, "%Y%m%d").replace(tzinfo=KST)
+        if spans and (d - spans[-1][1]).days <= 7:
+            spans[-1][1] = d
+        else:
+            spans.append([d, d])
+    for a, b in spans[-6:]:
+        try:
+            got = yahoo_hours(code, suf, period1=int(a.timestamp()), period2=int(b.timestamp()) + 86400)
+        except Exception:  # noqa: BLE001
+            continue
+        hours.update({k: v for k, v in got.items() if k in lost})
 
 
 def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], list[list]]:
@@ -195,7 +214,9 @@ def collect(s: dict) -> tuple[dict, dict, str]:
         except Exception as e:  # noqa: BLE001
             note = f"앞 기록 {e} "
     try:
-        h1, h4 = intraday(yahoo_hours(s["code"], s["suf"]), daily)
+        hours = yahoo_hours(s["code"], s["suf"])
+        fill_days(s["code"], s["suf"], hours, daily)
+        h1, h4 = intraday(hours, daily)
     except Exception as e:  # noqa: BLE001
         h1, h4, note = [], [], note + f"시간봉 {e}"
     return {"code": s["code"], "name": s["name"], "market": "코스피" if s["suf"] == "KS" else "코스닥", "type": s["type"],
