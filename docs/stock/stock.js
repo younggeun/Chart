@@ -176,7 +176,7 @@
       // 현재가 아래에서 가장 두꺼운 곳 = 지지, 위에서 가장 두꺼운 곳 = 저항
       const now = Math.floor((bot - y(B.c[N - 1])) / hh), best = (s, e) => { let k = -1; for (let j = Math.max(0, s); j < Math.min(bins, e); j++) if (pr[j] > 0 && (k < 0 || pr[j] > pr[k])) k = j; return k; };
       const sup = best(0, now), res = best(now + 1, bins);
-      pr.forEach((v, k) => { const w = v / mx * pw * 0.3, on = k === sup || k === res; g.globalAlpha = on ? 0.45 : 0.13; g.fillStyle = k === sup ? css.up : k === res ? css.dn : css.fib2; g.fillRect(0, bot - (k + 1) * hh + 0.5, w, hh - 1); });
+      pr.forEach((v, k) => { const w = v / mx * pw * 0.3, on = k === sup || k === res; g.globalAlpha = on ? 0.45 : 0.13; g.fillStyle = k === sup ? css.up : k === res ? css.dn : css.fib2; g.fillRect(pw - w, bot - (k + 1) * hh + 0.5, w, hh - 1); });
       g.globalAlpha = 1;
       for (const [k, name] of [[sup, '지지'], [res, '저항']]) if (k >= 0) { const yy = bot - (k + 0.5) * hh; vps.push({y: yy, name, w: pr[k] / mx * pw * 0.3}); tags.push({y: yy, t: comma(Number(Y.p(yy).toPrecision(3))), col: css.mut, w: 2.5}); }
     }
@@ -205,7 +205,8 @@
         const major = r > 0.3 && r < 0.7, yy = y(v);
         g.strokeStyle = major ? css.fib2 : css.fib; g.globalAlpha = major ? 0.8 : 0.75; g.setLineDash(major ? [] : [3, 3]); g.lineWidth = 1;
         line(x0, Math.round(yy) + 0.5, pw, Math.round(yy) + 0.5);
-        fibs.push({y: yy, r, major}); tags.push({y: yy, t: comma(Math.round(v)), col: major ? css.fg : css.mut, w: major ? 3 : 2});
+        if (x0 > 0) { g.globalAlpha = 0.3; line(0, Math.round(yy) + 0.5, x0, Math.round(yy) + 0.5); }  // 왼쪽 글자까지 이어 주는 옅은 선
+        fibs.push({y: yy, r, major, v});
       }
       g.setLineDash([]); g.globalAlpha = 1;
     }
@@ -216,8 +217,8 @@
       g.fillRect(thin ? px - Math.max(0.5, view.bw * 0.35) : Math.round(px) - 0.5, y(B.h[i]), thin ? Math.max(1, view.bw * 0.7) : 1, Math.max(1, y(B.l[i]) - y(B.h[i])));
       if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); g.fillRect(px - bodyW / 2, y1, bodyW, Math.max(1, y2 - y1)); }
     }
-    g.textAlign = 'left'; g.fillStyle = css.fg;
-    for (const q of vps) g.fillText(q.name, 6, q.y);
+    g.textAlign = 'right'; g.fillStyle = css.fg;
+    for (const q of vps) g.fillText(q.name, pw - 5, q.y);
     // 이평선
     const path = (arr, yy) => { g.beginPath(); let on = false; for (let i = Math.max(0, from - 1); i <= to; i++) { if (arr[i] == null) { on = false; continue; } if (on) g.lineTo(x(i), yy(arr[i])); else { g.moveTo(x(i), yy(arr[i])); on = true; } } g.stroke(); };
     g.lineJoin = 'round';
@@ -229,20 +230,22 @@
       g.beginPath(); Z.slice(0, n - 1).forEach((q, k) => (k ? g.lineTo(x(q.i), y(q.p)) : g.moveTo(x(q.i), y(q.p)))); g.stroke();
       g.setLineDash([5, 4]); line(x(Z[n - 2].i), y(Z[n - 2].p), x(Z[n - 1].i), y(Z[n - 1].p)); g.setLineDash([]);
     }
-    // 피보나치 손잡이와 % 글자
+    // 피보나치 손잡이, 왼쪽에 %와 가격
     if (F) {
-      for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
-      g.textAlign = 'right'; let done = [];
+      g.textAlign = 'left'; const done = [];
       for (const q of [...fibs].sort((p, r) => r.major - p.major)) {
-        if (q.y < 8 || q.y > mh - 6 || done.some((d) => Math.abs(d - q.y) < 12)) continue;
-        done.push(q.y); g.font = (q.major ? '600 ' : '') + '10.5px ' + css.font; g.fillStyle = q.major ? css.fg : css.mut;
-        g.fillText((q.r * 100).toFixed(1).replace('.0', '') + '%', pw - 4, q.y - 7);
+        if (q.y < 8 || q.y > mh - 6 || done.some((d) => Math.abs(d - q.y) < 13)) continue;
+        done.push(q.y); g.font = (q.major ? '600 ' : '') + '10.5px ' + css.font;
+        const t = `${(q.r * 100).toFixed(1).replace('.0', '')}%  ${comma(Math.round(q.v))}`;
+        g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(3, q.y - 7, g.measureText(t).width + 8, 14); g.globalAlpha = 1;
+        g.fillStyle = q.major ? css.fg : css.mut; g.fillText(t, 7, q.y + 0.5);
       }
+      for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
       g.font = '11px ' + css.font;
     }
     g.restore();
 
-    // 오른쪽 가격: 현재가 > 피보나치 > FVG > 눈금 순으로 자리 차지
+    // 오른쪽 가격: 현재가 > 이평선 > 매물대 > FVG > 눈금 순으로 자리 차지
     const last = B.c[N - 1], ly = y(last), lab = [];
     const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
     g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
@@ -251,6 +254,17 @@
       g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
       g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
     }
+    // 이평선 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
+    const ml = maOn().map((n) => ({n, v: I.ma[n][N - 1]})).filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
+    const seen = lab.length > 0, hiSide = seen ? ml.filter((q) => q.y0 <= ly).reverse() : [], loSide = seen ? ml.filter((q) => q.y0 > ly) : ml;
+    let edge = ly - 16; for (const q of hiSide) { q.y = Math.min(q.y, edge); edge = q.y - 13; }
+    edge = seen ? ly + 16 : 8; for (const q of loSide) { q.y = Math.max(q.y, edge); edge = q.y + 13; }
+    for (const q of ml) {
+      if (q.y < 6 || q.y > mh - 5) continue;
+      lab.push(q.y); g.strokeStyle = g.fillStyle = css['ma' + q.n]; g.lineWidth = 1.5; line(pw + 1, q.y0, pw + 5, q.y);
+      g.font = '600 11px ' + css.font; g.fillText(comma(Math.round(q.v)), pw + 6, q.y);
+    }
+    g.lineWidth = 1;
     for (const q of tags.sort((p, r) => r.w - p.w)) if (free(q.y)) { lab.push(q.y); g.fillStyle = q.col; g.font = (q.w === 3 ? '600 ' : '') + '11px ' + css.font; g.fillText(q.t, pw + 6, q.y); }
     g.font = '11px ' + css.font; g.fillStyle = css.mut; g.globalAlpha = 0.65;
     for (const v of ticks) { const yy = y(v); if (free(yy)) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
