@@ -1,6 +1,6 @@
-:root{color-scheme:light dark;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--fib:#a39e91;--fib2:#57534a;--zone:rgba(190,140,20,.10);--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;
+:root{color-scheme:light dark;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--f0:#77736a;--f236:#c8453b;--f382:#c96a00;--f5:#2f8a3e;--f618:#00848f;--f786:#3a62c9;--f1:#77736a;--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;
   --font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
-@media (prefers-color-scheme:dark){:root{--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--fib:#716d65;--fib2:#c4bfb3;--zone:rgba(230,180,60,.08);--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e}}
+@media (prefers-color-scheme:dark){:root{--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--f0:#a19d93;--f236:#f27a70;--f382:#f5a04a;--f5:#74cc7f;--f618:#3fc8d4;--f786:#86a6f7;--f1:#a19d93;--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}

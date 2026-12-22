@@ -13,7 +13,7 @@
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'fib', 'fib2', 'zone', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -145,6 +145,7 @@
   let queued = false;
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) paint(); }); } };
   let Y = null;
+  const fcol = (r) => css['f' + String(r).replace('0.', '')];
   const paint = () => {
     layout();
     if (fitFib()) summary();
@@ -231,11 +232,15 @@
     const F = S.on.fib && I.fib, fibs = [];
     if (F) {
       const x0 = Math.min(x(F.a.i), x(F.b.i)), P = (r) => F.b.p + (F.a.p - F.b.p) * r;
-      g.fillStyle = css.zone; g.fillRect(x0, Math.min(y(P(0.5)), y(P(0.618))), pw - x0, Math.abs(y(P(0.5)) - y(P(0.618))));
+      // 단계 사이를 옅게 칠한다. 50~61.8%만 조금 진하게
+      C.LEVELS.slice(1).forEach((r, k) => {
+        const s = C.LEVELS[k]; if (P(r) <= 0 || P(s) <= 0) return;
+        const y1 = y(P(r)), y2 = y(P(s)); g.fillStyle = fcol(r); g.globalAlpha = r === 0.618 ? 0.17 : 0.06; g.fillRect(x0, Math.min(y1, y2), pw - x0, Math.abs(y1 - y2));
+      });
       for (const r of C.LEVELS) {
         const v = P(r); if (v <= 0) continue;
         const major = r > 0.3 && r < 0.7, yy = y(v);
-        g.strokeStyle = major ? css.fib2 : css.fib; g.globalAlpha = major ? 0.8 : 0.75; g.setLineDash(major ? [] : [3, 3]); g.lineWidth = 1;
+        g.strokeStyle = fcol(r); g.globalAlpha = major ? 1 : 0.8; g.setLineDash(major ? [] : [4, 3]); g.lineWidth = major ? 1.4 : 1;
         line(x0, Math.round(yy) + 0.5, pw, Math.round(yy) + 0.5);
         if (x0 > 0) { g.globalAlpha = 0.3; line(0, Math.round(yy) + 0.5, x0, Math.round(yy) + 0.5); }  // 왼쪽 글자까지 이어 주는 옅은 선
         fibs.push({y: yy, r, major, v});
@@ -302,7 +307,7 @@
         let tx = 7;      // 손잡이가 글자를 가리면 손잡이 오른쪽으로 비킨다
         for (const z of [F.a, F.b].sort((p, r) => p.i - r.i)) { const hx = x(z.i); if (Math.abs(y(z.p) - q.y) < 13 && hx > tx - 10 && hx < tx + tw + 10) tx = hx + 11; }
         g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(tx - 4, q.y - 7, tw + 8, 14); g.globalAlpha = 1;
-        g.fillStyle = q.major ? css.fg : css.mut; g.fillText(t, tx, q.y + 0.5);
+        g.fillStyle = fcol(q.r); g.fillText(t, tx, q.y + 0.5);
       }
       for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
       g.font = '11px ' + css.font;
