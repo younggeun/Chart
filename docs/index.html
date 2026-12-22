@@ -565,7 +565,7 @@ dash.calc('now', {
           .tickFormat(yrs > 4 ? d3.utcFormat('%Y') : d3.utcFormat('%y.%m')).tickSizeOuter(0);
         gX.call(xAxis);
         const yt = yTicks(lo, hi);
-        gY.call(d3.axisLeft(y).tickValues(yt).tickFormat((v) => fmt(v)).tickSizeOuter(0));
+        gY.call(d3.axisLeft(y).tickValues(yt).tickFormat((v) => (v >= 1e6 ? fmt(v / 1e4) + '만' : fmt(v))).tickSizeOuter(0));
         const ydt = yd.ticks(3);
         gYd.call(d3.axisLeft(yd).tickValues(ydt).tickFormat((v) => v + '%').tickSizeOuter(0));
         for (const g of [gX, gY, gYd]) { g.selectAll('.domain,.tick line').style('stroke', 'var(--cds-chart-axis)'); }
