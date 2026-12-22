@@ -1,6 +1,6 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조
+  const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
   const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
@@ -206,10 +206,11 @@
     }
     // FVG와 오더블록: 테두리와 이름은 캔들 위에 다시 그린다
     const zones = [];
-    const zone = (name, x0, y1, y2, col, a, dash) => {
+    const zone = (name, x0, y1, y2, col, a, dash, x1 = pw) => {
+      if (x1 <= 0) return;
       const h = Math.max(3, y2 - y1);
-      g.globalAlpha = a; g.fillStyle = col; g.fillRect(x0, y1, pw - x0, h); g.globalAlpha = 1;
-      zones.push({name, x0, y1, h, col, dash});
+      g.globalAlpha = a; g.fillStyle = col; g.fillRect(x0, y1, x1 - x0, h); g.globalAlpha = 1;
+      zones.push({name, x0, x1, y1, h, col, dash});
     };
     if (S.on.ob) for (const q of I.ob) {
       const col = q.up ? css.obu : css.obd;
@@ -219,7 +220,7 @@
     // FVG
     if (S.on.fvg) for (const q of I.fvg) {
       const x0 = Math.max(0, x(q.i)), y1 = y(q.hi), y2 = y(q.lo), col = q.up ? css.up : css.dn;
-      zone('FVG', x0, y1, y2, col, 0.24, []);
+      zone('FVG', x0, y1, y2, col, 0.24, [], Math.min(pw, x(q.i) + Math.max(44, FVG_LEN * view.bw)));
       tags.push({y: y(q.up ? q.hi : q.lo), t: comma(q.up ? q.hi : q.lo), col, w: 1});   // 현재가에서 가까운 쪽 끝
     }
     // 거래량
@@ -287,11 +288,12 @@
     for (const q of zones) {
       if (q.y1 > mh || q.y1 + q.h < 0) continue;
       g.strokeStyle = q.col; g.lineWidth = 1.2; g.globalAlpha = 0.9; g.setLineDash(q.dash);
-      line(q.x0, q.y1, pw, q.y1); line(q.x0, q.y1 + q.h, pw, q.y1 + q.h); g.setLineDash([]); g.globalAlpha = 1;
+      line(q.x0, q.y1, q.x1, q.y1); line(q.x0, q.y1 + q.h, q.x1, q.y1 + q.h); g.setLineDash([]); g.globalAlpha = 1;
       const yy = Math.max(8, Math.min(mh - 8, q.y1 + q.h / 2));
-      if (names.some((m) => m.n === q.name && Math.abs(m.y - yy) < 14)) continue;   // 붙은 구간은 이름을 한 번만
-      const px = names.some((m) => Math.abs(m.y - yy) < 12) ? pw - 36 : pw - 6;
-      names.push({n: q.name, y: yy}); word(q.name, px, yy, q.col);
+      if (names.some((m) => m.n === q.name && Math.abs(m.y - yy) < 14 && Math.abs(m.x - q.x1) < 32)) continue;   // 붙은 구간은 이름을 한 번만
+      if (q.x1 < 34) continue;
+      const px = names.some((m) => Math.abs(m.y - yy) < 12 && Math.abs(m.x - q.x1) < 32) ? q.x1 - 36 : q.x1 - 6;
+      names.push({n: q.name, x: q.x1, y: yy}); word(q.name, px, yy, q.col);
     }
     // BOS·CHoCH: 깨진 고점·저점에서 깬 봉까지
     if (S.on.bos) {
