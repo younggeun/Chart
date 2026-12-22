@@ -1,11 +1,11 @@
-"""종목 차트 페이지(docs/stock/)용 데이터: 국내 주식과 ETF의 4시간·일·주·월봉.
+"""종목 차트 페이지(docs/stock/)용 데이터: 국내 주식과 ETF의 1시간·4시간·일·주·월봉.
 
 python -m tools.stock_data                      전 종목 → docs/stock/data/
 python -m tools.stock_data --only 000660,005930
 
-일봉은 네이버(수정주가), 4시간봉은 야후 1시간봉을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
+일봉은 네이버(수정주가), 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
 네이버에 없는 앞 기록(3,000일 이전)은 야후 일봉으로 잇는다.
-종목마다 {코드}.json.gz 하나, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
+종목마다 {코드}.json.gz와 1시간봉 {코드}.h1.json.gz, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ import requests
 UA = {"User-Agent": "Mozilla/5.0 (compatible; trend-channel/1.0)"}
 KST = dt.timezone(dt.timedelta(hours=9))
 DAYS = 1500          # 일봉으로 남길 개수 (주봉은 받은 일봉 전부로 만든다)
+HOURS = 6000         # 1시간봉으로 남길 개수
 local = threading.local()
 
 
@@ -97,8 +98,8 @@ def monday(s: str) -> str:
     return (d - dt.timedelta(days=d.weekday())).strftime("%Y%m%d")
 
 
-def four_hour(code: str, suf: str, daily: list[list]) -> list[list]:
-    """9~13시, 13시~장 마감 두 봉. 야후에는 15시 이후가 없어서 그날 일봉의 고가·저가·종가·거래량으로 마저 채운다."""
+def yahoo_hours(code: str, suf: str) -> dict[str, list]:
+    """날짜 → [(시, 시가, 고가, 저가, 종가, 거래량)]. 최근 3년쯤."""
     j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="60m", range="730d").json()
     r = j["chart"]["result"][0]
     q = r["indicators"]["quote"][0]
@@ -109,26 +110,39 @@ def four_hour(code: str, suf: str, daily: list[list]) -> list[list]:
             continue
         d = dt.datetime.fromtimestamp(t, KST)
         hours.setdefault(d.strftime("%Y%m%d"), []).append((d.hour, *x, q["volume"][i] or 0))
-    out = []
+    return hours
+
+
+def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], list[list]]:
+    """(1시간봉, 4시간봉). 4시간봉은 9~13시, 13시~장 마감 두 봉.
+    야후에는 15시 이후가 없어서 그날 일봉의 고가·저가·종가·거래량으로 마저 채운다.
+    그래서 1시간봉의 15시 봉은 종가만 정확하고 시가는 직전 봉의 종가다."""
+    one, four = [], []
     for day in daily:
-        hs = hours.get(day[0])
-        am, pm = [x for x in hs or [] if x[0] < 13], [x for x in hs or [] if x[0] >= 13]
+        hs = [x for x in hours.get(day[0]) or [] if 9 <= x[0] < 15]
+        am, pm = [x for x in hs if x[0] < 13], [x for x in hs if x[0] >= 13]
         if not am or not pm:
             continue
         _, o, h, l, c, v = day
         k = o / am[0][1]
         k = k if abs(k - 1) > 0.05 else 1.0     # 야후 쪽에 분할이 덜 반영됐을 때
         cut = lambda x: min(h, max(l, x * k))   # noqa: E731
-        ah, al, mid = cut(max(x[2] for x in am)), cut(min(x[3] for x in am)), cut(am[-1][4])
-        ph, pl, po = cut(max(x[2] for x in pm)), cut(min(x[3] for x in pm)), cut(pm[0][1])
-        if h > max(ah, ph):
-            ph = h
-        if l < min(al, pl):
-            pl = l
-        av = min(v, sum(x[5] for x in am))
-        out.append(fix(day[0] + "09", o, ah, al, mid, av))
-        out.append(fix(day[0] + "13", po, ph, pl, c, v - av))
-    return out
+        bars, left = [], v
+        for x in hs:
+            vol = min(left, x[5])
+            left -= vol
+            bars.append([f"{day[0]}{x[0]:02d}", *[cut(p) for p in x[1:5]], vol])
+        bars[0][1] = o
+        end = bars[-1][4]
+        bars.append([day[0] + "15", end, max(end, c), min(end, c), c, left])
+        if h > max(b[2] for b in bars):
+            bars[-1][2] = h
+        if l < min(b[3] for b in bars):
+            bars[-1][3] = l
+        bars = [fix(*b) for b in bars]
+        one += bars
+        four += group(bars, lambda t: t[:8] + ("09" if t[8:] < "13" else "13"))
+    return one, four
 
 
 def older(code: str, suf: str, daily: list[list]) -> list[list]:
@@ -158,7 +172,7 @@ def cols(rows: list[list]) -> dict:
     return {k: [int(r[i]) if k in "tv" else num(r[i]) for r in rows] for i, k in enumerate("tohlcv")}
 
 
-def collect(s: dict) -> tuple[dict, str]:
+def collect(s: dict) -> tuple[dict, dict, str]:
     daily = naver(s["code"], "day")
     if not daily:
         raise RuntimeError("일봉 없음")
@@ -169,12 +183,16 @@ def collect(s: dict) -> tuple[dict, str]:
         except Exception as e:  # noqa: BLE001
             note = f"앞 기록 {e} "
     try:
-        h4 = four_hour(s["code"], s["suf"], daily)
+        h1, h4 = intraday(yahoo_hours(s["code"], s["suf"]), daily)
     except Exception as e:  # noqa: BLE001
-        h4, note = [], note + f"4시간봉 {e}"
+        h1, h4, note = [], [], note + f"시간봉 {e}"
     return {"code": s["code"], "name": s["name"], "market": "코스피" if s["suf"] == "KS" else "코스닥", "type": s["type"],
             "updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
-            "h4": cols(h4), "d": cols(daily[-DAYS:]), "w": cols(group(full, monday)), "m": cols(group(full, lambda t: t[:6]))}, note
+            "h4": cols(h4), "d": cols(daily[-DAYS:]), "w": cols(group(full, monday)), "m": cols(group(full, lambda t: t[:6]))}, cols(h1[-HOURS:]), note
+
+
+def pack(path: Path, d: dict) -> None:
+    path.write_bytes(gzip.compress(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
 
 
 def main() -> None:
@@ -191,9 +209,10 @@ def main() -> None:
 
     def one(s):
         try:
-            d, note = collect(s)
-            (out / f"{s['code']}.json.gz").write_bytes(
-                gzip.compress(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
+            d, h1, note = collect(s)
+            pack(out / f"{s['code']}.json.gz", d)
+            if h1["t"]:     # 크기가 커서 따로 두고 1시간봉을 누를 때만 받는다
+                pack(out / f"{s['code']}.h1.json.gz", h1)
             ok[s["code"]] = d["d"]["c"][-1]
             if note:
                 notes.append((s["code"], s["type"], note))

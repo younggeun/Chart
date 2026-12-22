@@ -81,9 +81,9 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
   #fav{margin:0}
   #bar{order:-1;border-top:0;border-bottom:1px solid var(--line);padding:8px 16px}
   main>header{order:-2}
-  .tfs{flex:none;width:300px}.tfs button{height:32px}
+  .tfs{flex:none;width:350px}.tfs button{height:32px}
   #ind{height:40px}
-  #sheet{left:auto;right:auto;margin-left:590px;top:112px;bottom:auto;width:410px;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2)}
+  #sheet{left:auto;right:auto;margin-left:640px;top:112px;bottom:auto;width:410px;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2)}
   body.full{display:block}body.full #find{display:none}
 }
 @media (orientation:landscape) and (max-height:500px){

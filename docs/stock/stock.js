@@ -1,13 +1,13 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3};
-  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const S = {...clone(DEF), ...load('stock.set', {})};
   let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
-  let list = [], D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '';
+  let list = [], D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
   const cache = new Map();
 
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
@@ -37,7 +37,7 @@
       if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
       document.title = d.name + ' 차트';
       $('#msg').textContent = '';
-      setTf(S.tf);
+      await setTf(S.tf);
     } catch (e) {
       if (asked !== code) return;
       console.error(e);
@@ -58,7 +58,13 @@
     I.fib = a && b && a.p !== b.p ? {a, b, manual: true} : C.autoFib(I.z, B.c[B.c.length - 1]);
     $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib);
   };
-  const setTf = (tf) => {
+  const setTf = async (tf) => {
+    const d = D;
+    wantTf = tf;
+    if (tf === 'h1' && !d.h1) {   // 1시간봉은 파일이 따로라 처음 누를 때 받는다
+      try { d.h1 = await fetchJson(`data/${d.code}.h1.json.gz`); } catch (e) { console.warn(e); d.h1 = {t: []}; }
+      if (D !== d || wantTf !== tf) return;
+    }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save('stock.set', S);
     B = D[tf]; cross = null; compute(); home(); panel(); head();
@@ -157,7 +163,7 @@
     const used = [], base = H - L.time / 2;
     g.textAlign = 'center';
     for (const lv of [3, 2, 1]) {
-      if (lv === 1 && (S.tf === 'm' || view.bw < 6)) continue;
+      if (lv === 1 && (S.tf === 'm' || (view.bw < 6 && S.tf[0] !== 'h'))) continue;
       for (let i = Math.max(1, from); i <= to; i++) {
         const px = x(i);
         if (key(i) !== lv || px < 16 || px > pw - 16 || used.some((u) => Math.abs(u - px) < 44)) continue;
@@ -400,7 +406,7 @@
   // ---------- 지표 창 ----------
   const press = (b, v) => b.setAttribute('aria-pressed', !!v);
   const panel = () => {
-    $$('[data-tf]').forEach((b) => { press(b, b.dataset.tf === S.tf); b.disabled = !!D && !D[b.dataset.tf].t.length; });
+    $$('[data-tf]').forEach((b) => { press(b, b.dataset.tf === S.tf); const x = D && D[b.dataset.tf]; b.disabled = !!x && !x.t.length; });
     $$('[data-ma]').forEach((b) => { press(b, S.ma[b.dataset.ma]); b.style.setProperty('--c', `var(--ma${b.dataset.ma})`); b.disabled = b.dataset.ma === '5' && S.tf !== 'd'; });
     $$('[data-on]').forEach((b) => press(b, S.on[b.dataset.on]));
     $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
