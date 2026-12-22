@@ -8,8 +8,18 @@
 <link rel="apple-touch-icon" href="../icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="종목 차트">
-<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#161514" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#faf9f5">
+<script>
+// 주·야·시스템: 그리기 전에 정해서 화면이 번쩍이지 않게
+window.applyTheme = () => {
+  let t = ''; try { t = localStorage.getItem('stock.theme') || ''; } catch (e) { /* 저장이 막힌 브라우저 */ }
+  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#161514' : '#faf9f5';
+  return t === 'dark' || t === 'light' ? t : 'system';
+};
+applyTheme();
+</script>
 <link rel="stylesheet" href="stock.css">
 </head>
 <body>
@@ -26,6 +36,7 @@
     <div class="who">
       <button id="name" aria-haspopup="dialog"><span id="nm">종목 차트</span><i aria-hidden="true"></i></button>
       <small id="code"></small>
+      <button id="theme"></button>
       <button id="fav" class="icon" aria-pressed="false" aria-label="즐겨찾기">☆</button>
     </div>
     <div class="px"><b id="last">—</b><span id="chg"></span></div>

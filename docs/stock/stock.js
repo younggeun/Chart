@@ -232,10 +232,11 @@
     const F = S.on.fib && I.fib, fibs = [];
     if (F) {
       const x0 = Math.min(x(F.a.i), x(F.b.i)), P = (r) => F.b.p + (F.a.p - F.b.p) * r;
-      // 단계 사이를 옅게 칠한다. 50~61.8%만 조금 진하게. FVG·오더블록을 켜면 색이 섞이므로 선만 남긴다
-      if (!S.on.fvg && !S.on.ob) C.LEVELS.slice(1).forEach((r, k) => {
+      // 단계 사이를 옅게 칠한다. 50~61.8%만 조금 진하게. FVG·오더블록을 켜면 색이 섞이므로 절반만
+      const weak = S.on.fvg || S.on.ob ? 0.45 : 1;
+      C.LEVELS.slice(1).forEach((r, k) => {
         const s = C.LEVELS[k]; if (P(r) <= 0 || P(s) <= 0) return;
-        const y1 = y(P(r)), y2 = y(P(s)); g.fillStyle = fcol(r); g.globalAlpha = r === 0.618 ? 0.17 : 0.06; g.fillRect(x0, Math.min(y1, y2), pw - x0, Math.abs(y1 - y2));
+        const y1 = y(P(r)), y2 = y(P(s)); g.fillStyle = fcol(r); g.globalAlpha = (r === 0.618 ? 0.17 : 0.06) * weak; g.fillRect(x0, Math.min(y1, y2), pw - x0, Math.abs(y1 - y2));
       });
       for (const r of C.LEVELS) {
         const v = P(r); if (v <= 0) continue;
@@ -531,9 +532,20 @@
     W = r.width; H = r.height; cv.width = Math.round(W * devicePixelRatio); cv.height = Math.round(H * devicePixelRatio);
     if (B) { if (wasHome) home(); else { layout(); clamp(); draw(); } }
   }).observe($('#stage'));
-  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { readCss(); draw(); });
+  const THEME = {light: '주', dark: '야', system: '시스템'};
+  const theme = () => {
+    const t = applyTheme(), b = $('#theme'); b.textContent = {light: '☀\uFE0E ', dark: '☾\uFE0E ', system: ''}[t] + THEME[t];
+    b.setAttribute('aria-label', `화면 밝기: ${THEME[t]}. 누르면 주, 야, 시스템 순으로 바뀜`);
+    readCss(); draw();
+  };
+  $('#theme').onclick = () => {
+    const next = {light: 'dark', dark: 'system', system: 'light'}[applyTheme()];
+    try { localStorage.setItem('stock.theme', next); } catch (e) { /* 저장이 막힌 브라우저 */ }
+    theme();
+  };
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code)) open(c); });
-  readCss(); applyFull(); panel();
+  theme(); applyFull(); panel();
   (async () => {
     try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
     renderList();
