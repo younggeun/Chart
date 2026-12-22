@@ -13,7 +13,7 @@
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'fib', 'fib2', 'zone', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'fib', 'fib2', 'zone', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -171,14 +171,13 @@
     clip(0, mh);
     const tags = [], vps = [];
     // 매물대
-    if (S.on.vp) {
-      const bins = 28, pr = C.profile(B, from, to, (p) => (bot - y(p)) / (bot - top), bins), mx = Math.max(...pr), hh = (bot - top) / bins;
-      // 현재가 아래에서 가장 두꺼운 곳 = 지지, 위에서 가장 두꺼운 곳 = 저항
-      const now = Math.floor((bot - y(B.c[N - 1])) / hh), best = (s, e) => { let k = -1; for (let j = Math.max(0, s); j < Math.min(bins, e); j++) if (pr[j] > 0 && (k < 0 || pr[j] > pr[k])) k = j; return k; };
-      const sup = best(0, now), res = best(now + 1, bins);
-      pr.forEach((v, k) => { const w = v / mx * pw * 0.3, on = k === sup || k === res; g.globalAlpha = on ? 0.45 : 0.13; g.fillStyle = k === sup ? css.up : k === res ? css.dn : css.fib2; g.fillRect(pw - w, bot - (k + 1) * hh + 0.5, w, hh - 1); });
-      g.globalAlpha = 1;
-      for (const [k, name] of [[sup, '지지'], [res, '저항']]) if (k >= 0) { const yy = bot - (k + 0.5) * hh; vps.push({y: yy, name, w: pr[k] / mx * pw * 0.3}); tags.push({y: yy, t: comma(Number(Y.p(yy).toPrecision(3))), col: css.mut, w: 2.5}); }
+    const V = S.on.vp && C.profile(B, from, to);
+    if (V) {
+      g.fillStyle = css.vp;
+      V.v.forEach((v, k) => { const w = v / V.max * pw * 0.28, y1 = y(V.at(k + 1)); g.globalAlpha = k >= V.l && k <= V.h ? 0.24 : 0.09; g.fillRect(pw - w, y1, w, y(V.at(k)) - y1); });
+      g.globalAlpha = 1; g.strokeStyle = css.vp;
+      for (const [name, v] of [['VAH', V.vah], ['POC', V.poc], ['VAL', V.val]]) { const yy = Math.round(y(v)) + 0.5, poc = name === 'POC'; g.lineWidth = poc ? 1.8 : 1.2; g.setLineDash(poc ? [] : [6, 4]); line(0, yy, pw, yy); vps.push({name, v, y: yy}); }
+      g.setLineDash([]); g.lineWidth = 1;
     }
     // FVG
     if (S.on.fvg) for (const q of I.fvg) {
@@ -217,8 +216,6 @@
       g.fillRect(thin ? px - Math.max(0.5, view.bw * 0.35) : Math.round(px) - 0.5, y(B.h[i]), thin ? Math.max(1, view.bw * 0.7) : 1, Math.max(1, y(B.l[i]) - y(B.h[i])));
       if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); g.fillRect(px - bodyW / 2, y1, bodyW, Math.max(1, y2 - y1)); }
     }
-    g.textAlign = 'right'; g.fillStyle = css.fg;
-    for (const q of vps) g.fillText(q.name, pw - 5, q.y);
     // 이평선
     const path = (arr, yy) => { g.beginPath(); let on = false; for (let i = Math.max(0, from - 1); i <= to; i++) { if (arr[i] == null) { on = false; continue; } if (on) g.lineTo(x(i), yy(arr[i])); else { g.moveTo(x(i), yy(arr[i])); on = true; } } g.stroke(); };
     g.lineJoin = 'round';
@@ -243,9 +240,13 @@
       for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
       g.font = '11px ' + css.font;
     }
+    // POC·VAH·VAL 이름은 오른쪽 빈 칸에, 붙으면 아래로 민다
+    let vy = 0; g.textAlign = 'right'; g.font = '600 10.5px ' + css.font;
+    for (const q of vps) { const yy = Math.max(q.y - 7, vy + 12); vy = yy; const w = g.measureText(q.name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(pw - w - 7, yy - 6, w + 5, 12); g.globalAlpha = 1; g.fillStyle = css.vp; g.fillText(q.name, pw - 4, yy); }
+    g.font = '11px ' + css.font;
     g.restore();
 
-    // 오른쪽 가격: 현재가 > 이평선 > 매물대 > FVG > 눈금 순으로 자리 차지
+    // 오른쪽 가격: 현재가 > 이평선·매물대 > FVG > 눈금 순으로 자리 차지
     const last = B.c[N - 1], ly = y(last), lab = [];
     const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
     g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
@@ -254,14 +255,14 @@
       g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
       g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
     }
-    // 이평선 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
-    const ml = maOn().map((n) => ({n, v: I.ma[n][N - 1]})).filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
+    // 이평선과 POC·VAH·VAL 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
+    const ml = [...maOn().map((n) => ({col: css['ma' + n], v: I.ma[n][N - 1]})), ...vps.map((q) => ({col: css.vp, v: q.v}))].filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
     const seen = lab.length > 0, hiSide = seen ? ml.filter((q) => q.y0 <= ly).reverse() : [], loSide = seen ? ml.filter((q) => q.y0 > ly) : ml;
     let edge = ly - 16; for (const q of hiSide) { q.y = Math.min(q.y, edge); edge = q.y - 13; }
     edge = seen ? ly + 16 : 8; for (const q of loSide) { q.y = Math.max(q.y, edge); edge = q.y + 13; }
     for (const q of ml) {
       if (q.y < 6 || q.y > mh - 5) continue;
-      lab.push(q.y); g.strokeStyle = g.fillStyle = css['ma' + q.n]; g.lineWidth = 1.5; line(pw + 1, q.y0, pw + 5, q.y);
+      lab.push(q.y); g.strokeStyle = g.fillStyle = q.col; g.lineWidth = 1.5; line(pw + 1, q.y0, pw + 5, q.y);
       g.font = '600 11px ' + css.font; g.fillText(comma(Math.round(q.v)), pw + 6, q.y);
     }
     g.lineWidth = 1;

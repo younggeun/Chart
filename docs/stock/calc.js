@@ -89,14 +89,22 @@
     const mid = (g) => (g.lo + g.hi) / 2, by = (a, b) => Math.abs(mid(a) - price) - Math.abs(mid(b) - price);
     return [...gaps.filter((g) => mid(g) >= price).sort(by).slice(0, k), ...gaps.filter((g) => mid(g) < price).sort(by).slice(0, k)];
   };
-  /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담는다. pos(price)=0~1 */
-  const profile = (B, from, to, pos, bins = 28) => {
-    const out = new Array(bins).fill(0);
+  /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담은 추정치. 칸은 같은 비율(%) 간격이라 눈금 종류와 상관없다.
+     poc=가장 두꺼운 칸, val~vah=poc에서 두꺼운 쪽으로 넓혀 거래량의 70%를 담은 구간 */
+  const profile = (B, from, to, bins = 100, share = 0.7) => {
+    let lo = Infinity, hi = 0, sum = 0;
+    for (let i = from; i <= to; i++) { lo = Math.min(lo, B.l[i]); hi = Math.max(hi, B.h[i]); sum += B.v[i]; }
+    if (!(hi > lo) || !(sum > 0)) return null;
+    const st = Math.log(hi / lo) / bins, v = new Array(bins).fill(0), at = (k) => lo * Math.exp(k * st);
     for (let i = from; i <= to; i++) {
-      const a = Math.max(0, Math.min(bins - 1, Math.floor(pos(B.l[i]) * bins))), b = Math.max(a, Math.min(bins - 1, Math.floor(pos(B.h[i]) * bins)));
-      for (let k = a; k <= b; k++) out[k] += B.v[i] / (b - a + 1);
+      const a = Math.log(B.l[i] / lo) / st, b = Math.log(B.h[i] / lo) / st;
+      if (b - a < 1e-6) { v[Math.min(bins - 1, Math.floor(a))] += B.v[i]; continue; }
+      for (let k = Math.floor(a); k < Math.min(bins, b); k++) v[k] += B.v[i] * Math.max(0, Math.min(b, k + 1) - Math.max(a, k)) / (b - a);
     }
-    return out;
+    let p = 0; for (let k = 1; k < bins; k++) if (v[k] > v[p]) p = k;
+    let l = p, h = p, got = v[p];
+    while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
+    return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
   const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, autoFib, LEVELS, fvg, nearFvg, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
