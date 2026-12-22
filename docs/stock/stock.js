@@ -252,15 +252,16 @@
       g.setLineDash([]); g.globalAlpha = 1;
     }
     // 캔들
+    const hollow = document.documentElement.dataset.theme === 'light';
     for (let i = from; i <= to; i++) {
       const px = x(i), up = B.c[i] > B.o[i] || (B.c[i] === B.o[i] && (!i || B.c[i] >= B.c[i - 1]));
       const col = up ? css.up : css.dn, big = hot(i), lit = up ? css.uph : css.dnh;
-      g.fillStyle = thin && big ? lit : col;
+      g.fillStyle = thin && big && !hollow ? lit : col;
       g.fillRect(thin ? px - Math.max(0.5, view.bw * 0.35) : Math.round(px) - 0.5, y(B.h[i]), thin ? Math.max(1, view.bw * 0.7) : 1, Math.max(1, y(B.l[i]) - y(B.h[i])));
       if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); const h = Math.max(1, y2 - y1);
-        if (big && bodyW < 4) g.fillStyle = lit;
-        g.fillRect(px - bodyW / 2, y1, bodyW, h);
-        if (big && bodyW >= 4 && h > 2) { g.fillStyle = lit; g.fillRect(px - bodyW / 2 + 1, y1 + 1, bodyW - 2, h - 2); }   // 테두리는 원래 색
+        const w = big ? Math.max(bodyW, 3) : bodyW, e = w < 5 ? 0.7 : 1.2;   // 강조 봉: 테두리는 원래 색, 안은 야간엔 밝게 주간엔 비움
+        g.fillRect(px - w / 2, y1, w, h);
+        if (big && h > 2.5) { g.fillStyle = lit; g.fillRect(px - w / 2 + e, y1 + e, w - 2 * e, h - 2 * e); }
       }
     }
     // 이평선
