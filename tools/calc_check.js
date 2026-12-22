@@ -1,0 +1,21 @@
+// 지표 계산 검사: node tools/calc_check.js (받아 둔 종목 전부)
+const C=require('../docs/stock/calc.js'),fs=require('fs'),z=require('zlib');const near=(a,b)=>Math.abs(a-b)<=1e-6*Math.max(1,Math.abs(b));let bad=0;const ck=(n,v)=>{if(!v){bad++;console.log('FAIL',n)}};
+const dir='docs/stock/data/';for(const code of JSON.parse(fs.readFileSync(dir+'list.json')).items.map(v=>v[0]).filter(c=>fs.existsSync(dir+c+'.json.gz'))){const d=JSON.parse(z.gunzipSync(fs.readFileSync(dir+code+".json.gz")));
+if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFileSync(dir+code+'.h1.json.gz')));for(const tf of ['h1','h4','d','w','m'].filter(k=>d[k]&&d[k].t.length)){const b=d[tf],n=b.c.length,k=code+tf;
+ ck(k+' ohlc',b.c.every((c,i)=>b.h[i]>=Math.max(c,b.o[i])-.01&&b.l[i]<=Math.min(c,b.o[i])+.01&&b.l[i]>0));ck(k+' order',b.t.every((t,i)=>!i||t>b.t[i-1]));
+ for(const m of [5,20,200]){const s=C.sma(b.c,m);for(const i of [m-1,n-1])if(i<n&&i>=m-1)ck(k+' sma'+m,near(s[i],b.c.slice(i-m+1,i+1).reduce((a,v)=>a+v,0)/m))}
+ const Z=C.zigzag(b.h,b.l,b.c,5.5);ck(k+' zz alt',Z.every((q,i)=>!i||(q.top!==Z[i-1].top&&q.i>Z[i-1].i&&(q.top?q.p>Z[i-1].p:q.p<Z[i-1].p))));
+ // 확정된 점은 양옆 구간의 진짜 최고/최저인지
+ for(let j=1;j<Z.length-1;j++){const s=(Z[j].top?b.h:b.l).slice(Z[j-1].i+1,Z[j+1].i);ck(k+' zz ext '+j,Z[j].p===(Z[j].top?Math.max(...s):Math.min(...s)))}
+ // FVG: 남은 구간을 이후 봉이 안 건드렸는지
+ const G=C.fvg(b.h,b.l,b.c);ck(k+' fvg',G.every(q=>{for(let i=q.i+2;i<n;i++)if(b.l[i]<q.hi&&b.h[i]>q.lo&&(q.up?b.l[i]<q.hi:b.h[i]>q.lo))return false;return true}));
+ const F=C.autoFib(Z,b.c[n-1]);const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
+ const h=C.macd(b.c);ck(k+' macd',n<40||near(h.hist[n-1],h.line[n-1]-h.signal[n-1]));
+ for(const fr of [0,Math.max(0,n-60),n-1]){const vp=C.profile(b,fr,n-1);if(!vp)continue;const T=b.v.slice(fr).reduce((a,v)=>a+v,0),S=vp.v.reduce((a,v)=>a+v,0),I=vp.v.slice(vp.l,vp.h+1).reduce((a,v)=>a+v,0);
+ ck(k+' vp합',Math.abs(S/T-1)<1e-6);ck(k+' va70 '+I/T,I/T>=.6999&&(I-Math.min(vp.v[vp.l],vp.v[vp.h]))/T<.75);ck(k+' vp순서',vp.val<vp.poc&&vp.poc<vp.vah);if(0)console.log(k,'최근60봉',[vp.val,vp.poc,vp.vah].map(Math.round))}
+ if(0)console.log(k,n,'파동',Z.length,'피보',F&&[b.t[F.a.i],F.a.p,b.t[F.b.i],F.b.p].join(' '),'fvg',G.length)}
+ // 4시간봉 두 개 = 일봉
+ const D=new Map(d.d.t.map((t,i)=>[t,i]));let c=0,m=0;for(let i=0;i<d.h4.t.length;i+=2){const j=D.get(Math.floor(d.h4.t[i]/100));if(j==null)continue;c++;if(d.h4.c[i+1]!==d.d.c[j]||d.h4.o[i]!==d.d.o[j]||Math.max(d.h4.h[i],d.h4.h[i+1])!==d.d.h[j]||Math.min(d.h4.l[i],d.h4.l[i+1])!==d.d.l[j]||d.h4.v[i]+d.h4.v[i+1]!==d.d.v[j])m++}ck(code+' 4h=일봉 '+m+'/'+c,m===0)}
+// RSI를 정의대로 다시 계산해 비교
+{const c=[...Array(80)].map((_,i)=>100+10*Math.sin(i/3)+i*.2),r=C.rsi(c);let u=0,d=0;for(let i=1;i<=14;i++){const x=c[i]-c[i-1];x>0?u+=x:d-=x}u/=14;d/=14;for(let i=15;i<80;i++){const x=c[i]-c[i-1];u=(u*13+Math.max(x,0))/14;d=(d*13+Math.max(-x,0))/14}ck('rsi ref',near(r[79],100-100/(1+u/d)))}
+console.log('실패',bad);
