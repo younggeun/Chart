@@ -5,7 +5,7 @@ python -m tools.stock_data --index              코스피200 + 코스닥150
 python -m tools.stock_data --only 000660,005930
 
 일봉은 네이버(수정주가), 넥스트레이드 이후의 고가·저가·종가는 야후의 정규장 값.
- 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶는다.
+1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶는다.
 종목마다 {코드}.json.gz와 1시간봉 {코드}.h1.json.gz, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
 """
 from __future__ import annotations
