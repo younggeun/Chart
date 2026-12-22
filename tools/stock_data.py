@@ -3,7 +3,8 @@
 python -m tools.stock_data                      전 종목 → docs/stock/data/
 python -m tools.stock_data --only 000660,005930
 
-일봉·월봉은 네이버(수정주가), 4시간봉은 야후 1시간봉을 묶어서 만든다. 주봉은 일봉을 묶는다.
+일봉은 네이버(수정주가), 4시간봉은 야후 1시간봉을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
+네이버에 없는 앞 기록(3,000일 이전)은 야후 일봉으로 잇는다.
 종목마다 {코드}.json.gz 하나, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
 """
 from __future__ import annotations
@@ -130,6 +131,29 @@ def four_hour(code: str, suf: str, daily: list[list]) -> list[list]:
     return out
 
 
+def older(code: str, suf: str, daily: list[list]) -> list[list]:
+    """네이버 첫날보다 앞선 야후 일봉. 겹치는 날의 종가 비율로 가격 기준을 맞춘다."""
+    first = daily[0][0]
+    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="1d", period1=0,
+            period2=int(dt.datetime.strptime(first, "%Y%m%d").timestamp()) + 60 * 86400).json()
+    r = j["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    rows = []
+    for i, t in enumerate(r.get("timestamp") or []):
+        x = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
+        if x[3] and x[3] > 0:
+            rows.append(fix(dt.datetime.fromtimestamp(t, KST).strftime("%Y%m%d"), *[v or 0 for v in x]))
+    base = {d[0]: d[4] for d in daily[:60]}
+    ratio = sorted(base[x[0]] / x[4] for x in rows if x[0] in base)
+    if len(ratio) < 10:
+        raise RuntimeError("겹치는 날이 모자람")
+    k = ratio[len(ratio) // 2]
+    if ratio[-3] / ratio[2] > 1.05:
+        raise RuntimeError("겹치는 구간의 가격이 서로 다름")
+    k = 1.0 if abs(k - 1) < 0.02 else k
+    return [[x[0], *[v * k for v in x[1:5]], x[5] / k] for x in rows if x[0] < first]
+
+
 def cols(rows: list[list]) -> dict:
     return {k: [int(r[i]) if k in "tv" else num(r[i]) for r in rows] for i, k in enumerate("tohlcv")}
 
@@ -138,15 +162,19 @@ def collect(s: dict) -> tuple[dict, str]:
     daily = naver(s["code"], "day")
     if not daily:
         raise RuntimeError("일봉 없음")
-    month = group(naver(s["code"], "month"), lambda t: t[:6])
-    note = ""
+    note, full = "", daily
+    if len(daily) >= 2990:      # 네이버가 주는 최대치 → 그 앞이 더 있을 수 있다
+        try:
+            full = older(s["code"], s["suf"], daily) + daily
+        except Exception as e:  # noqa: BLE001
+            note = f"앞 기록 {e} "
     try:
         h4 = four_hour(s["code"], s["suf"], daily)
     except Exception as e:  # noqa: BLE001
-        h4, note = [], f"4시간봉 {e}"
+        h4, note = [], note + f"4시간봉 {e}"
     return {"code": s["code"], "name": s["name"], "market": "코스피" if s["suf"] == "KS" else "코스닥", "type": s["type"],
             "updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
-            "h4": cols(h4), "d": cols(daily[-DAYS:]), "w": cols(group(daily, monday)), "m": cols(month)}, note
+            "h4": cols(h4), "d": cols(daily[-DAYS:]), "w": cols(group(full, monday)), "m": cols(group(full, lambda t: t[:6]))}, note
 
 
 def main() -> None:
@@ -180,7 +208,7 @@ def main() -> None:
     (out / "list.json").write_text(json.dumps(
         {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "items": items}, ensure_ascii=False, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir()) / 1e6
-    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  4시간봉 없음 {len(notes)} {notes[:5]}  {size:.0f}MB  {time.time() - t0:.0f}초")
+    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {notes[:5]}  {size:.0f}MB  {time.time() - t0:.0f}초")
     if len(ok) < len(todo) * 0.9:
         raise SystemExit("90%를 못 받아 멈춤")
 
