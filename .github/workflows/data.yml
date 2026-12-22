@@ -1,5 +1,6 @@
 # 월봉·주봉 종가를 받아 docs/data.json을 갱신하고 GitHub Pages에 docs/를 배포한다.
-# docs/를 고쳐 main에 올리면 갱신 없이 배포만 한다. Settings → Pages → Source가 "GitHub Actions"여야 한다.
+# docs/를 고쳐 main에 올리면 갱신 없이 배포만 한다.
+# 종목 차트 데이터(docs/stock/data)는 커밋하지 않고 캐시에 두었다가 배포할 때 넣는다. Settings → Pages → Source가 "GitHub Actions"여야 한다.
 name: channel-data
 on:
   schedule:
@@ -34,7 +35,7 @@ jobs:
     needs: data
     if: ${{ !cancelled() && needs.data.result != 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
@@ -45,7 +46,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }   # 방금 커밋한 데이터까지
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache/restore@v4
+        with:
+          path: docs/stock/data
+          key: stock-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stock-
+      - name: 종목 데이터 받기 (화면만 고쳤을 때는 캐시를 그대로 쓴다)
+        id: stock
+        continue-on-error: true   # 실패해도 지난번 데이터로 배포
+        run: |
+          if [ "${{ github.event_name }}" = push ] && [ -f docs/stock/data/list.json ]; then echo 캐시 사용; exit 0; fi
+          pip install -q "requests>=2.31"
+          python -u -m tools.stock_data --index
+          python -u -m tools.check_stock
+          echo "fresh=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.stock.outputs.fresh == '1'
+        with:
+          path: docs/stock/data
+          key: stock-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: docs }
       - id: pages
         uses: actions/deploy-pages@v4
+      - name: 올라간 페이지 확인
+        run: |
+          u="${{ steps.pages.outputs.page_url }}"; sleep 10
+          for f in "" data.json stock/ stock/stock.js stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
+          curl -fsS "${u}stock/data/000660.json.gz?$GITHUB_RUN_ID" | gzip -dc | head -c 120

@@ -310,9 +310,9 @@ def main() -> None:
         list(ex.map(one, todo))
     # 이번에 실패했어도 지난번 파일이 남아 있으면 목록에 둔다. 시가총액 순서 그대로.
     items = [[s["code"], s["name"], "P" if s["suf"] == "KS" else "Q", 1 if s["type"] == "etf" else 0]
-             for s in u if (out / f"{s['code']}.json.gz").exists()]
+             for s in (todo if a.index else u) if (out / f"{s['code']}.json.gz").exists()]
     (out / "list.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "items": items}, ensure_ascii=False, separators=(",", ":")))
+        {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "scope": "코스피200·코스닥150" if a.index else "", "items": items}, ensure_ascii=False, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir()) / 1e6
     print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {[n for n in notes if "정규장" not in n[2]][:12]} 정규장 {sorted(collections.Counter(re.sub("[^0-9]", "", n[2]) for n in notes if "정규장" in n[2]).items())}  {size:.0f}MB  {time.time() - t0:.0f}초")
     if len(ok) < len(todo) * 0.9:

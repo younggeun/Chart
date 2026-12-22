@@ -7,7 +7,7 @@
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const S = {...clone(DEF), ...load('stock.set', {})};
   let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
-  let list = [], D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
+  let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
   const cache = new Map();
 
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
@@ -441,7 +441,7 @@
     const isCho = /^[ㄱ-ㅎ]+$/.test(q);
     const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
     hit.forEach((r) => item(r.v));
-    if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.'; box.append(p); }
+    if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.' + (scope ? ` 지금은 ${scope} 종목만 있어요.` : ''); box.append(p); }
   };
   const closeFind = () => { $('#find').classList.remove('open'); $('#q').blur(); };
   $('#name').onclick = () => { sheet(false); $('#find').classList.add('open'); renderList(); $('#q').focus(); };
@@ -462,7 +462,7 @@
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code)) open(c); });
   readCss(); applyFull(); panel();
   (async () => {
-    try { const j = await fetchJson('data/list.json'); list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
+    try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
     renderList();
     const h = location.hash.slice(1);
     open(/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0] || (list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);
