@@ -1,10 +1,19 @@
 name: probe
-on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [tools/probe_close.py] } }
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [tools/probe_live.js, tools/stock_data.py] } }
 permissions: { contents: read }
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u tools/probe_close.py; date -u +'NV %F %T'
+      - run: |
+          pip install -q "requests>=2.31" & npm i --no-save --silent playwright-core & wait
+          python3 -m tools.stock_data --index | tail -3
+          python3 -m tools.check_stock | cut -c1-600 & node tools/calc_check.js | tail -5 | sed 's/^/NV /' & wait
+          (python3 -m http.server -d docs 8103 >/dev/null 2>&1 &) ; sleep 1
+          REAL=1 OUT=/tmp/ node tools/probe_live.js
+          python3 -c "
+          import gzip,json
+          for c in ('000660','005930','247540','278470'):
+              d=json.loads(gzip.open(f'docs/stock/data/{c}.json.gz').read()); print('NV',c,d['d']['t'][-3:],d['d']['c'][-3:],d['h4']['c'][-1],d['w']['c'][-1])"

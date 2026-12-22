@@ -107,6 +107,12 @@ def yahoo_daily(code: str, suf: str, start: str, host: str = "query1") -> list[l
         x = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
         if x[3] and x[3] > 0:
             rows.append([dt.datetime.fromtimestamp(t, KST).strftime("%Y%m%d"), *[v or 0 for v in x]])
+    # 밤에는 그날 일봉이 비어 있다 → 정규장 마지막 가격으로 채운다 (시가 0 = 가격 기준을 맞출 필요 없음)
+    m = r["meta"]
+    if m.get("regularMarketPrice") and m.get("regularMarketTime"):
+        day = dt.datetime.fromtimestamp(m["regularMarketTime"], KST).strftime("%Y%m%d")
+        if day >= start and all(x[0] != day for x in rows):
+            rows.append([day, 0, 0, 0, m["regularMarketPrice"], 0])
     return rows
 
 
@@ -118,7 +124,7 @@ def regular_close(raw: list[list], yahoo: list[list]) -> list[list]:
     for t, o, h, l, c, v in raw:
         if t >= NXT and o > 0 and h > 0 and l > 0:
             y = ref.get(t)
-            k = o / y[1] if y and y[1] > 0 else 0        # 같은 날 시가로 가격 기준(분할)을 맞춘다
+            k = o / y[1] if y and y[1] > 0 else 1        # 같은 날 시가로 가격 기준(분할)을 맞춘다
             k = 1.0 if abs(k - 1) < 0.02 else k
             if y and l * 0.995 <= y[4] * k <= h * 1.005:
                 c = y[4] * k
@@ -253,9 +259,7 @@ def collect(s: dict, out: Path) -> tuple[dict, dict, str]:
         except Exception:  # noqa: BLE001
             pass
         lost -= {x[0] for x in yahoo}
-        if lost:
-            note += f"정규장 종가 없는 날 {len(lost)} "
-    daily = regular_close(raw, yahoo)
+    hours: dict[str, list] = {}
     try:
         for span in ("730d", "2y", "1y", "6mo", "3mo", "1mo"):     # 상장한 지 얼마 안 된 종목은 긴 기간을 거절한다
             try:
@@ -264,10 +268,23 @@ def collect(s: dict, out: Path) -> tuple[dict, dict, str]:
             except RuntimeError as e:
                 if "422" not in str(e) or span == "1mo":
                     raise
-        fill_recent(s["code"], hours, daily)
-        h1 = intraday(hours, daily)
     except Exception as e:  # noqa: BLE001
-        h1, note = [], note + f"시간봉 {e}"
+        note += f"시간봉 {e} "
+    for d in sorted(lost):      # 일봉에 없는 날은 15시 봉의 끝 가격이 정규장 종가다
+        b = {x[0]: x for x in hours.get(d, [])}
+        if 9 in b and 15 in b:
+            yahoo.append([d, b[9][1], 0, 0, b[15][4], 0])
+            lost.discard(d)
+    if lost:
+        note += f"정규장 종가 없는 날 {len(lost)} "
+    daily = regular_close(raw, yahoo)
+    h1: list[list] = []
+    if hours:
+        try:
+            fill_recent(s["code"], hours, daily)
+            h1 = intraday(hours, daily)
+        except Exception as e:  # noqa: BLE001
+            note += f"시간봉 {e}"
     h1 = keep_old(h1, daily, out / f"{s['code']}.h1.json.gz")
     h4 = group(h1, lambda t: t[:8] + ("09" if t[8:] < "13" else "13"))      # 9~13시, 13시~장 마감
     return {"code": s["code"], "name": s["name"], "market": "코스피" if s["suf"] == "KS" else "코스닥", "type": s["type"],

@@ -3,10 +3,10 @@
 (() => {
   const API = 'https://api.hyperliquid.xyz/info', WS = 'wss://api.hyperliquid.xyz/ws', MIN = 60000;
   const ROWS = [
-    {coin: 'xyz:XYZ100', name: '나스닥100'},
-    {coin: 'xyz:SP500', name: 'S&P500'},
+    {coin: 'xyz:XYZ100', name: '나스닥'},
+    {coin: 'xyz:SP500', name: 'S&P'},
     {coin: 'xyz:SKHX', name: '하이닉스', code: '000660'},
-    {coin: 'xyz:SMSN', name: '삼성전자', code: '005930'},
+    {coin: 'xyz:SMSN', name: '삼성', code: '005930'},
   ];
   // 뉴욕 16시(서머타임 반영) 가운데 now 이전의 마지막 평일
   const usClose = (now) => {
