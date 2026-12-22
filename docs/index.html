@@ -69,8 +69,11 @@
     <button class="nq-range nq-sym" data-sym="NASDAQ:SOXX" aria-pressed="false">SOXX</button>
     <button class="nq-range nq-sym" data-sym="KRX:KOSPI" aria-pressed="false">코스피</button>
     <button class="nq-range nq-sym" data-sym="KRX:KOSDAQ" aria-pressed="false">코스닥</button>
+    <button class="nq-range nq-sym" data-sym="TVC:GOLD" aria-pressed="false">금</button>
+    <button class="nq-range nq-sym" data-sym="CRYPTO:BTCUSD" aria-pressed="false">비트코인</button>
+    <button class="nq-range nq-sym" data-sym="FX_IDC:USDKRW" aria-pressed="false">원/달러</button>
   </div>
-  <p class="nq-take" id="takeaway"><span data-draw="name">—</span> 지금 값은 <span data-draw="from">—</span>부터의 전체 추세보다 <b data-draw="abs71" data-source="now" data-field="dev71abs" data-row="0">—</b> <span data-draw="dir71">—</span>, 2011년부터의 추세보다 <b data-draw="abs11" data-source="now" data-field="dev11abs" data-row="0">—</b> <span data-draw="dir11">—</span>에 있어요.</p>
+  <p class="nq-take" id="takeaway"><span data-draw="name">—</span> 지금 값은 <span data-draw="from">—</span>부터의 전체 추세보다 <b data-draw="abs71" data-source="now" data-field="dev71abs" data-row="0">—</b> <span data-draw="dir71">—</span><span class="nq-t11">, 2011년부터의 추세보다 <b data-draw="abs11" data-source="now" data-field="dev11abs" data-row="0">—</b> <span data-draw="dir11">—</span></span>에 있어요.</p>
 
   <div class="nq-kpis">
     <div class="nq-card" id="kpi-close" data-embeddable>
@@ -99,7 +102,7 @@
     <div class="nq-legend" role="group" aria-label="표시할 선">
       <button class="nq-tog" data-series="close" aria-pressed="true"><i class="nq-sw nq-sw-close"></i>종가</button>
       <button class="nq-tog" data-series="t71" aria-pressed="true"><i class="nq-sw nq-sw-71"></i>전체 채널</button>
-      <button class="nq-tog" data-series="t11" aria-pressed="true"><i class="nq-sw nq-sw-11"></i>2011~ 채널</button>
+      <button class="nq-tog nq-t11" data-series="t11" aria-pressed="true"><i class="nq-sw nq-sw-11"></i>2011~ 채널</button>
       <button class="nq-tog" data-series="tw" aria-pressed="true"><i class="nq-sw nq-sw-w"></i>주봉 3년 채널</button>
     </div>
     <div class="nq-chart dash-skeleton" data-draw="chart" data-source="ixic fit weekly wfit"></div>
@@ -112,7 +115,7 @@
       <div class="nq-gauge" data-draw="g71" data-source="now"></div>
       <div class="nq-sub"><span data-draw="from2">—</span>부터, 추세 기울기 연 <span data-draw="cagr71" data-source="now" data-field="cagr71" data-row="0">—</span>%</div>
     </div>
-    <div class="nq-card" id="kpi-11" data-embeddable>
+    <div class="nq-card nq-t11" id="kpi-11" data-embeddable>
       <div class="nq-row"><div class="nq-lab">2011~ 추세 대비</div><div><b data-draw="dev11" data-source="now" data-field="dev11" data-row="0">—</b> <span class="nq-z" data-draw="z11" data-source="now" data-field="z11" data-row="0">—</span></div></div>
       <div class="nq-gauge" data-draw="g11" data-source="now"></div>
       <div class="nq-sub">추세 기울기 연 <span data-draw="cagr11" data-source="now" data-field="cagr11" data-row="0">—</span>%</div>
@@ -126,7 +129,7 @@
 
   <details id="method">
     <summary>계산 방법</summary>
-    <p>월말 종가의 로그값에 최소제곱 직선을 맞춘 추세예요. 전체 채널은 받아 둔 첫 월봉부터, 2011~ 채널은 2011년 1월부터의 월봉으로 계산해요. 위 버튼으로 나스닥 종합지수, SPY, SOXX, 코스피, 코스닥을 골라요.</p>
+    <p>월말 종가의 로그값에 최소제곱 직선을 맞춘 추세예요. 전체 채널은 받아 둔 첫 월봉부터, 2011~ 채널은 2011년 1월부터의 월봉으로 계산해요. 위 버튼으로 나스닥 종합지수, SPY, SOXX, 코스피, 코스닥, 금, 비트코인, 원/달러를 골라요. 금은 달러와의 고정이 풀린 1971년 8월부터 써요. 비트코인은 2011년부터라 전체 채널과 2011~ 채널이 같아서 하나만 보여줘요.</p>
     <p>띠는 추세에서 벗어난 정도의 표준편차(σ)로, 진한 띠가 ±1σ, 연한 띠가 ±2σ예요. +1.3σ는 종가가 중간선에서 1σ 폭의 1.3배만큼 위에 있다는 뜻이에요. 월봉과 주봉은 미리 받아 둔 data.json에서 읽고, 이번 달 봉은 진행 중이라 값이 바뀔 수 있어요.</p>
     <p>주봉 3년 채널은 최근 156주 주봉 종가의 로그값에 같은 방식으로 직선을 맞춘 단기 채널이에요. 연한 굵은 선은 주봉 종가예요. 전고점 대비 하락폭은 월봉 종가를 기준으로, 그 달까지 나온 가장 높은 월봉 종가에서 몇 % 떨어져 있는지예요.</p>
     <p>차트에서 채운 점은 종가가 +2σ 위로, 빈 점은 −2σ 아래로 벗어난 달이에요. 주봉 3년 채널은 앞으로 1년만 이어 그려요.</p>
@@ -331,7 +334,7 @@ dash.calc('now', {
   gauge('g71', 'now', 't71', 'trend71', 'z71', 1);
   gauge('g11', 'now', 't11', 'trend11', 'z11', 2);
   gauge('gw', 'wnow', 'tw', 'trendw', 'zw', 3);
-  const NAMES = {'NASDAQ:IXIC': '나스닥 종합지수', 'AMEX:SPY': 'SPY', 'NASDAQ:SOXX': 'SOXX', 'KRX:KOSPI': '코스피', 'KRX:KOSDAQ': '코스닥'};
+  const NAMES = {'NASDAQ:IXIC': '나스닥 종합지수', 'AMEX:SPY': 'SPY', 'NASDAQ:SOXX': 'SOXX', 'KRX:KOSPI': '코스피', 'KRX:KOSDAQ': '코스닥', 'TVC:GOLD': '금', 'CRYPTO:BTCUSD': '비트코인', 'FX_IDC:USDKRW': '원/달러 환율'};
   const sym = () => (dash.params() || {}).symbol || 'NASDAQ:IXIC';
   for (const n of ['name', 'name2']) dash.draw(n, (el) => { el.textContent = NAMES[sym()] || sym(); });
   const firstM = () => { const d = dash.data('fit'); if (d.status !== 'ok' || !d.data || !d.data.length) return null; return d.data[0].date; };
@@ -358,7 +361,10 @@ dash.calc('now', {
       dash.draw('chart');
     });
   }
-  const isOn = (k) => { const b = document.querySelector('.nq-tog[data-series="' + k + '"]'); return !b || b.getAttribute('aria-pressed') !== 'false'; };
+  // 기록이 2011년부터면 두 채널이 같으므로 2011~ 쪽을 숨김
+  const same = () => (firstM() || '') >= '2011-01';
+  dash.onData(() => { for (const e of document.querySelectorAll('.nq-t11')) e.hidden = same(); });
+  const isOn = (k) => { if (k === 't11' && same()) return false; const b = document.querySelector('.nq-tog[data-series="' + k + '"]'); return !b || b.getAttribute('aria-pressed') !== 'false'; };
 
   for (const b of document.querySelectorAll('.nq-range:not(.nq-sym)')) {
     b.addEventListener('click', () => {

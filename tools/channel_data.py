@@ -1,4 +1,4 @@
-"""장기 추세 채널 페이지(docs/)용 데이터: 다섯 종목의 월봉·주봉 종가.
+"""장기 추세 채널 페이지(docs/)용 데이터: 여덟 종목의 월봉·주봉 종가.
 
 python -m tools.channel_data   →  docs/data.json
 
@@ -33,6 +33,13 @@ SYMBOLS = [
      "yahoo": "^KS11", "naver": "KOSPI", "start": "1980-01"},
     {"key": "kosdaq", "tv": "KRX:KOSDAQ", "name": "코스닥", "short": "코스닥",
      "yahoo": "^KQ11", "naver": "KOSDAQ", "start": "2004-02"},
+    # 야후에 없는 앞 기록(금 2000년, 비트코인 2014년, 환율 2003년 이전)은 data.json에 저장해 둔 트레이딩뷰 월봉을 이어 쓴다
+    {"key": "gold", "tv": "TVC:GOLD", "name": "금 (온스당 달러)", "short": "금",
+     "yahoo": "GC=F", "start": "1971-08"},
+    {"key": "btc", "tv": "CRYPTO:BTCUSD", "name": "비트코인 (달러)", "short": "비트코인",
+     "yahoo": "BTC-USD", "start": "2011-01"},
+    {"key": "usdkrw", "tv": "FX_IDC:USDKRW", "name": "원/달러 환율", "short": "원/달러",
+     "yahoo": "KRW=X", "start": "1981-04"},
 ]
 WEEKS = 156
 
