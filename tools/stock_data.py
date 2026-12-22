@@ -117,6 +117,15 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
     """(1시간봉, 4시간봉). 4시간봉은 9~13시, 13시~장 마감 두 봉.
     야후에는 15시 이후가 없어서 그날 일봉의 고가·저가·종가·거래량으로 마저 채운다.
     그래서 1시간봉의 15시 봉은 종가만 정확하고 시가는 직전 봉의 종가다."""
+    # 야후는 9시 거래량을 0으로 줄 때가 많다. 그런 날은 남는 거래량을 평소 9시와 15시 이후의 비율로 나눈다.
+    vols = {d[0]: d[5] for d in daily}
+    share = []
+    for d, hs in hours.items():
+        first = sum(x[5] for x in hs if x[0] == 9)
+        rest = vols.get(d, 0) - sum(x[5] for x in hs if 9 < x[0] < 15)
+        if 0 < first <= rest:
+            share.append(first / rest)
+    share = sorted(share)[len(share) // 2] if share else 0.5
     one, four = [], []
     for day in daily:
         hs = [x for x in hours.get(day[0]) or [] if 9 <= x[0] < 15]
@@ -133,6 +142,9 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
             left -= vol
             bars.append([f"{day[0]}{x[0]:02d}", *[cut(p) for p in x[1:5]], vol])
         bars[0][1] = o
+        if hs[0][0] == 9 and not bars[0][5]:
+            bars[0][5] = round(left * share)
+            left -= bars[0][5]
         end = bars[-1][4]
         bars.append([day[0] + "15", end, max(end, c), min(end, c), c, left])
         if h > max(b[2] for b in bars):
