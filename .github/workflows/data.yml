@@ -1,17 +1,22 @@
-# 월봉·주봉 종가를 받아 docs/data.json을 갱신한다. 예약 실행은 기본 브랜치(main)에 있을 때만 동작한다.
+# 월봉·주봉 종가를 받아 docs/data.json을 갱신하고 GitHub Pages에 docs/를 배포한다.
+# docs/를 고쳐 main에 올리면 갱신 없이 배포만 한다. Settings → Pages → Source가 "GitHub Actions"여야 한다.
 name: channel-data
 on:
   schedule:
     - cron: "12 7 * * 1-5"   # 16:12 KST, 국장 마감 뒤
     - cron: "17 22 * * 1-5"  # 07:17 KST 다음 날, 미장 마감 뒤
   workflow_dispatch:
-permissions:
-  contents: write
+  push:
+    branches: [main]
+    paths: ["docs/**"]
 concurrency: { group: channel-data, cancel-in-progress: false }
 jobs:
   data:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,3 +30,22 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "data $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')" docs/data.json
           git push
+  deploy:
+    needs: data
+    if: ${{ !cancelled() && needs.data.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }   # 방금 커밋한 데이터까지
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: docs }
+      - id: pages
+        uses: actions/deploy-pages@v4
