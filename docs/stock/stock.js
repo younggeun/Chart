@@ -1,11 +1,12 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3};
-  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const S = {...clone(DEF), ...load('stock.set', {})};
+  S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
   let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
   let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
   const cache = new Map();
@@ -13,7 +14,7 @@
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -48,6 +49,7 @@
   const compute = () => {
     const {h, l, c} = B;
     I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1])};
+    I.vr = C.volRatio(B.v, B.t, S.tf[0] === 'h');
     I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
     I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 2);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
@@ -222,10 +224,11 @@
     }
     // 거래량
     const bodyW = Math.max(1, Math.min(view.bw * 0.72, view.bw - 1)), thin = view.bw < 2.4;
+    const hot = (i) => S.on.vc && I.vr[i] >= HOT;
     if (S.on.vol) {
       let mv = 0; for (let i = from; i <= to; i++) mv = Math.max(mv, B.v[i]);
       g.globalAlpha = 0.3;
-      if (mv) for (let i = from; i <= to; i++) { const h = B.v[i] / mv * mh * 0.12; g.fillStyle = B.c[i] >= B.o[i] ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, mh - h, bodyW, h); }
+      if (mv) for (let i = from; i <= to; i++) { const h = B.v[i] / mv * mh * 0.12; g.fillStyle = B.c[i] >= B.o[i] ? css.up : css.dn; g.globalAlpha = hot(i) ? 0.65 : 0.3; g.fillRect(x(i) - bodyW / 2, mh - h, bodyW, h); }
       g.globalAlpha = 1;
     }
     // 피보나치
@@ -251,9 +254,14 @@
     // 캔들
     for (let i = from; i <= to; i++) {
       const px = x(i), up = B.c[i] > B.o[i] || (B.c[i] === B.o[i] && (!i || B.c[i] >= B.c[i - 1]));
-      g.fillStyle = up ? css.up : css.dn;
+      const col = up ? css.up : css.dn, big = hot(i), lit = up ? css.uph : css.dnh;
+      g.fillStyle = thin && big ? lit : col;
       g.fillRect(thin ? px - Math.max(0.5, view.bw * 0.35) : Math.round(px) - 0.5, y(B.h[i]), thin ? Math.max(1, view.bw * 0.7) : 1, Math.max(1, y(B.l[i]) - y(B.h[i])));
-      if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); g.fillRect(px - bodyW / 2, y1, bodyW, Math.max(1, y2 - y1)); }
+      if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); const h = Math.max(1, y2 - y1);
+        if (big && bodyW < 4) g.fillStyle = lit;
+        g.fillRect(px - bodyW / 2, y1, bodyW, h);
+        if (big && bodyW >= 4 && h > 2) { g.fillStyle = lit; g.fillRect(px - bodyW / 2 + 1, y1 + 1, bodyW - 2, h - 2); }   // 테두리는 원래 색
+      }
     }
     // 이평선
     const path = (arr, yy) => { g.beginPath(); let on = false; for (let i = Math.max(0, from - 1); i <= to; i++) { if (arr[i] == null) { on = false; continue; } if (on) g.lineTo(x(i), yy(arr[i])); else { g.moveTo(x(i), yy(arr[i])); on = true; } } g.stroke(); };

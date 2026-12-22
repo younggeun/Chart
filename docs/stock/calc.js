@@ -115,6 +115,15 @@
     }
     return out;
   };
+  /* 거래량이 평소의 몇 배인지: 앞선 n개 봉의 평균과 비교. 시간봉은 장 시작·마감에 늘 몰리므로 같은 시각끼리 비교한다. */
+  const volRatio = (v, t, intra, n = 20) => {
+    const past = {};
+    return v.map((x, i) => {
+      const q = (past[intra ? t[i] % 100 : 0] ??= []), m = q.length >= n ? q.reduce((a, b) => a + b, 0) / n : 0;
+      q.push(x); if (q.length > n) q.shift();
+      return m > 0 ? x / m : null;
+    });
+  };
   /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담은 추정치. 칸은 같은 비율(%) 간격이라 눈금 종류와 상관없다.
      poc=가장 두꺼운 칸, val~vah=poc에서 두꺼운 쪽으로 넓혀 거래량의 70%를 담은 구간 */
   const profile = (B, from, to, bins = 100, share = 0.7) => {
@@ -132,6 +141,6 @@
     while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
     return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
-  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, profile};
+  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, volRatio, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);

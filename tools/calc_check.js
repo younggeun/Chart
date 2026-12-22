@@ -14,6 +14,8 @@ if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFil
  for(const Z of [3,5.5,9].map(m=>C.zigzag(b.h,b.l,b.c,m))){const E=C.structure(b.c,Z),sg=e=>e.up?1:-1;ck(k+' bos',E.every((e,j)=>(b.c[e.i]-e.p)*sg(e)>0&&b.c.slice(e.from+1,e.i).every(v=>(v-e.p)*sg(e)<=0)&&e.p===(e.up?b.h:b.l)[e.from]&&e.turn===(j>0&&E[j-1].up!==e.up)&&(!j||e.i>=E[j-1].i)));
  // 오더블록: 반대색 캔들이고, 깬 뒤 종가가 반대편으로 나간 적이 없는지
  const O=C.orderBlocks(b.o,b.h,b.l,b.c,E);ck(k+' ob',O.every(q=>(q.up?b.c[q.i]<b.o[q.i]:b.c[q.i]>b.o[q.i])&&q.lo===b.l[q.i]&&q.hi===b.h[q.i]&&q.i<=q.at&&b.c.slice(q.at+1).every(v=>q.up?v>=q.lo:v<=q.hi)))}
+ // 거래량 배수: 정의대로 다시 계산
+ const it=tf[0]==='h',R=C.volRatio(b.v,b.t,it);for(const i of [n-1,n>>1,25]){if(i>=n)continue;const p=[];for(let j=i-1;j>=0&&p.length<20;j--)if(!it||b.t[j]%100===b.t[i]%100)p.push(b.v[j]);const m=p.reduce((a,v)=>a+v,0)/20;ck(k+' vr',p.length<20||!m?R[i]===null:near(R[i],b.v[i]/m))}
  const F=C.rangeFib(b.h,b.l,Math.max(0,n-105),n-1);if(F){const H=Math.max(...b.h.slice(-105)),W=Math.min(...b.l.slice(-105));ck(k+' 피보',F.a.i<F.b.i&&Math.max(F.a.p,F.b.p)===H&&Math.min(F.a.p,F.b.p)===W)}const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
  const h=C.macd(b.c);ck(k+' macd',n<40||near(h.hist[n-1],h.line[n-1]-h.signal[n-1]));
  for(const fr of [0,Math.max(0,n-60),n-1]){const vp=C.profile(b,fr,n-1);if(!vp)continue;const T=b.v.slice(fr).reduce((a,v)=>a+v,0),S=vp.v.reduce((a,v)=>a+v,0),I=vp.v.slice(vp.l,vp.h+1).reduce((a,v)=>a+v,0);
