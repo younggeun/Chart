@@ -87,6 +87,34 @@
     const mid = (g) => (g.lo + g.hi) / 2, by = (a, b) => Math.abs(mid(a) - price) - Math.abs(mid(b) - price);
     return [...gaps.filter((g) => mid(g) >= price).sort(by).slice(0, k), ...gaps.filter((g) => mid(g) < price).sort(by).slice(0, k)];
   };
+  /* 구조: 지그재그로 확정된 고점·저점을 종가가 처음 넘은 봉. 직전과 같은 방향이면 BOS, 반대로 처음 깨면 CHoCH.
+     새 고점(저점)이 확정되면 앞의 것은 더 보지 않는다. */
+  const structure = (c, Z) => {
+    const ev = [];
+    Z.forEach((q, j) => {
+      if (!q.ok) return;
+      const end = j + 2 < Z.length ? Z[j + 2].i : c.length - 1;
+      for (let i = q.i + 1; i <= end; i++) if (q.top ? c[i] > q.p : c[i] < q.p) { ev.push({from: q.i, i, p: q.p, up: q.top}); break; }
+    });
+    ev.sort((a, b) => a.i - b.i);
+    ev.forEach((e, k) => { e.turn = k > 0 && ev[k - 1].up !== e.up; });
+    return ev;
+  };
+  /* 오더블록: 구조를 깬 움직임이 출발하기 직전의 마지막 반대색 캔들(고가~저가).
+     깬 뒤 종가가 반대편으로 뚫고 나가면 없앤다. */
+  const orderBlocks = (o, h, l, c, ev) => {
+    const out = [], used = new Set();
+    for (const e of ev) {
+      let k = e.from + 1;
+      for (let i = k; i <= e.i; i++) if (e.up ? l[i] <= l[k] : h[i] >= h[k]) k = i;
+      while (k > e.from && !(e.up ? c[k] < o[k] : c[k] > o[k])) k--;
+      if (k <= e.from || used.has(k)) continue;
+      let live = true;
+      for (let i = e.i + 1; i < c.length && live; i++) if (e.up ? c[i] < l[k] : c[i] > h[k]) live = false;
+      if (live) { used.add(k); out.push({i: k, up: e.up, lo: l[k], hi: h[k], at: e.i}); }
+    }
+    return out;
+  };
   /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담은 추정치. 칸은 같은 비율(%) 간격이라 눈금 종류와 상관없다.
      poc=가장 두꺼운 칸, val~vah=poc에서 두꺼운 쪽으로 넓혀 거래량의 70%를 담은 구간 */
   const profile = (B, from, to, bins = 100, share = 0.7) => {
@@ -104,6 +132,6 @@
     while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
     return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
-  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, profile};
+  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);

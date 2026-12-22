@@ -1,7 +1,7 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3};
-  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -48,6 +48,8 @@
   const compute = () => {
     const {h, l, c} = B;
     I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1])};
+    I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
+    I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 2);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
     setFib();
   };
@@ -128,7 +130,7 @@
   };
   const PAD = 48;  // 오른쪽 빈 칸: 피보나치 % 글자 자리
   const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
-  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0}; view.home = view.bw; fitFib(); draw(); };
+  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0, ys: 1, yo: 0}; view.home = view.bw; fitFib(); draw(); };
   const x = (i) => L.pw - PAD - (B.c.length - 1 - i - view.off) * view.bw - view.bw / 2;
   const iRaw = (px) => (px - L.pw + PAD + view.bw / 2) / view.bw + B.c.length - 1 - view.off;
   const iAt = (px) => Math.max(0, Math.min(B.c.length - 1, Math.round(iRaw(px))));
@@ -156,8 +158,11 @@
     if (hi === lo) { hi *= 1.05; lo *= 0.95; }
     const f = log ? Math.log : (v) => v, inv = log ? Math.exp : (v) => v;
     const top = 60, bot = mh - (S.on.vol ? mh * 0.14 : 14), a = f(lo), b = f(hi);
-    const y = (p) => bot - (f(p) - a) / (b - a) * (bot - top);
-    Y = {y, p: (py) => inv(a + (bot - py) / (bot - top) * (b - a))};
+    // 가격축을 끌면 ys배로 늘리고, 늘리거나 줄인 동안은 차트를 위아래로도 옮긴다(yo)
+    const mid = (top + bot) / 2, lim = (bot - top) / 2 * Math.max(1, view.ys);
+    view.yo = view.ys === 1 ? 0 : Math.max(-lim, Math.min(lim, view.yo));
+    const y = (p) => mid + (bot - (f(p) - a) / (b - a) * (bot - top) - mid) * view.ys + view.yo;
+    Y = {y, p: (py) => inv(a + (bot - ((py - view.yo - mid) / view.ys + mid)) / (bot - top) * (b - a))};
     const vlo = Y.p(mh), vhi = Y.p(0);
     const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
     const clip = (y0, h) => { g.save(); g.beginPath(); g.rect(0, y0, pw, h); g.clip(); };
@@ -196,12 +201,23 @@
       for (const [name, v] of [['VAH', V.vah], ['POC', V.poc], ['VAL', V.val]]) { const yy = Math.round(y(v)) + 0.5, poc = name === 'POC'; g.lineWidth = poc ? 1.8 : 1.2; g.setLineDash(poc ? [] : [6, 4]); line(0, yy, pw, yy); vps.push({name, v, y: yy}); }
       g.setLineDash([]); g.lineWidth = 1;
     }
+    // FVG와 오더블록: 테두리와 이름은 캔들 위에 다시 그린다
+    const zones = [];
+    const zone = (name, x0, y1, y2, col, a, dash) => {
+      const h = Math.max(3, y2 - y1);
+      g.globalAlpha = a; g.fillStyle = col; g.fillRect(x0, y1, pw - x0, h); g.globalAlpha = 1;
+      zones.push({name, x0, y1, h, col, dash});
+    };
+    if (S.on.ob) for (const q of I.ob) {
+      const col = q.up ? css.up : css.dn;
+      zone('OB', Math.max(0, x(q.i) - view.bw / 2), y(q.hi), y(q.lo), col, 0.1, [5, 3]);
+      tags.push({y: y(q.up ? q.hi : q.lo), t: comma(q.up ? q.hi : q.lo), col, w: 2});
+    }
     // FVG
     if (S.on.fvg) for (const q of I.fvg) {
       const x0 = Math.max(0, x(q.i)), y1 = y(q.hi), y2 = y(q.lo), col = q.up ? css.up : css.dn;
-      g.globalAlpha = 0.13; g.fillStyle = col; g.fillRect(x0, y1, pw - x0, Math.max(2, y2 - y1));
-      g.globalAlpha = 0.6; g.fillRect(x0, q.up ? y2 - 1 : y1, pw - x0, 1); g.globalAlpha = 1;
-      tags.push({y: y(q.up ? q.lo : q.hi), t: comma(q.up ? q.lo : q.hi), col, w: 1});
+      zone('FVG', x0, y1, y2, col, 0.24, []);
+      tags.push({y: y(q.up ? q.hi : q.lo), t: comma(q.up ? q.hi : q.lo), col, w: 1});   // 현재가에서 가까운 쪽 끝
     }
     // 거래량
     const bodyW = Math.max(1, Math.min(view.bw * 0.72, view.bw - 1)), thin = view.bw < 2.4;
@@ -240,10 +256,41 @@
     g.globalAlpha = 1;
     // 지그재그
     if (S.on.zz && I.z.length > 1) {
-      const Z = I.z, n = Z.length; g.strokeStyle = css.zz; g.lineWidth = 1.6;
-      g.beginPath(); Z.slice(0, n - 1).forEach((q, k) => (k ? g.lineTo(x(q.i), y(q.p)) : g.moveTo(x(q.i), y(q.p)))); g.stroke();
-      g.setLineDash([5, 4]); line(x(Z[n - 2].i), y(Z[n - 2].p), x(Z[n - 1].i), y(Z[n - 1].p)); g.setLineDash([]);
+      const Z = I.z, n = Z.length;
+      for (const [col, w] of [[css.bg, 5.5], [css.zz, 2.6]]) {   // 바탕색 테를 먼저 둘러 캔들 위에서도 보이게
+        g.strokeStyle = col; g.lineWidth = w; g.globalAlpha = col === css.bg ? 0.75 : 1;
+        g.beginPath(); Z.slice(0, n - 1).forEach((q, k) => (k ? g.lineTo(x(q.i), y(q.p)) : g.moveTo(x(q.i), y(q.p)))); g.stroke();
+        g.setLineDash([7, 4]); line(x(Z[n - 2].i), y(Z[n - 2].p), x(Z[n - 1].i), y(Z[n - 1].p)); g.setLineDash([]);
+      }
+      g.fillStyle = css.zz; for (const q of Z) { g.beginPath(); g.arc(x(q.i), y(q.p), 3.2, 0, 7); g.fill(); }
+      g.lineWidth = 1;
     }
+    // FVG·오더블록 테두리와 이름
+    g.textAlign = 'right'; g.font = '700 10px ' + css.font;
+    const names = [];
+    const word = (t, px, py, col) => { const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(px - w - 3, py - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = col; g.fillText(t, px, py + 0.5); };
+    for (const q of zones) {
+      if (q.y1 > mh || q.y1 + q.h < 0) continue;
+      g.strokeStyle = q.col; g.lineWidth = 1.2; g.globalAlpha = 0.9; g.setLineDash(q.dash);
+      line(q.x0, q.y1, pw, q.y1); line(q.x0, q.y1 + q.h, pw, q.y1 + q.h); g.setLineDash([]); g.globalAlpha = 1;
+      const yy = Math.max(8, Math.min(mh - 8, q.y1 + q.h / 2));
+      if (names.some((m) => m.n === q.name && Math.abs(m.y - yy) < 14)) continue;   // 붙은 구간은 이름을 한 번만
+      const px = names.some((m) => Math.abs(m.y - yy) < 12) ? pw - 36 : pw - 6;
+      names.push({n: q.name, y: yy}); word(q.name, px, yy, q.col);
+    }
+    // BOS·CHoCH: 깨진 고점·저점에서 깬 봉까지
+    if (S.on.bos) {
+      g.textAlign = 'right'; const put = [];
+      for (const e of [...I.ev].reverse()) {
+        const x1 = x(e.from), x2 = x(e.i), yy = Math.round(y(e.p)) + 0.5, col = e.up ? css.up : css.dn;
+        if (x2 < 0 || x1 > pw || yy < 0 || yy > mh) continue;
+        g.strokeStyle = col; g.lineWidth = e.turn ? 2 : 1.3; g.setLineDash(e.turn ? [] : [4, 3]); line(x1, yy, x2, yy); g.setLineDash([]);
+        const t = e.turn ? 'CHoCH' : 'BOS', w = g.measureText(t).width, c = Math.min(pw - 4, Math.max(w + 4, (x1 + x2 + w) / 2)), ty = yy + (e.up ? -9 : 9);
+        if (put.some((m) => Math.abs(m.y - ty) < 12 && m.x - m.w - 6 < c && c - w - 6 < m.x)) continue;
+        put.push({x: c, y: ty, w}); word(t, c, ty, col);
+      }
+    }
+    g.lineWidth = 1; g.font = '11px ' + css.font;
     // 피보나치 손잡이, 왼쪽에 %와 가격
     if (F) {
       g.textAlign = 'left'; const done = [];
@@ -288,7 +335,7 @@
     g.lineWidth = 1;
     for (const q of tags.sort((p, r) => r.w - p.w)) if (free(q.y)) { lab.push(q.y); g.fillStyle = q.col; g.font = (q.w === 3 ? '600 ' : '') + '11px ' + css.font; g.fillText(q.t, pw + 6, q.y); }
     g.font = '11px ' + css.font; g.fillStyle = css.mut; g.globalAlpha = 0.65;
-    for (const v of ticks) { const yy = y(v); if (free(yy)) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
+    for (const v of ticks) { const yy = y(v); if (free(yy) && g.measureText(comma(v)).width < L.axis - 5) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
     g.globalAlpha = 1;
 
     // 아래 칸
@@ -326,11 +373,11 @@
       g.setLineDash([]);
       const box = (t, bx, by, w) => { g.fillStyle = css.fg; g.fillRect(bx, by - 9, w, 18); g.fillStyle = css.bg; g.fillText(t, bx + 5, by); };
       g.textAlign = 'left';
-      if (cross.y < mh) box(comma(Math.round(Y.p(cross.y))), pw + 1, cross.y, L.axis);
+      if (cross.y < mh) box(comma(Math.max(0, Math.round(Y.p(cross.y)))), pw + 1, cross.y, L.axis);
       const t = day(B.t[cross.i]), w = g.measureText(t).width + 10; box(t, Math.max(0, Math.min(pw - w, px - w / 2)), H - L.time / 2, w);
     }
     legend();
-    $('#home').hidden = Math.abs(view.off) < 0.5 && Math.abs(view.bw / view.home - 1) < 0.02;
+    $('#home').hidden = Math.abs(view.off) < 0.5 && Math.abs(view.bw / view.home - 1) < 0.02 && view.ys === 1;
   };
 
   // ---------- 조작 ----------
@@ -338,10 +385,13 @@
   let hold = 0, pinch = null, moved = false;
   const at = (e) => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
   const handle = (p, touch) => {
-    if (!(S.on.fib && I && I.fib && Y)) return null;
+    if (!(S.on.fib && I && I.fib && Y) || p.x > L.pw || p.y > L.mh) return null;
     const d = (q) => Math.hypot(x(q.i) - p.x, Y.y(q.p) - p.y), q = d(I.fib.a) < d(I.fib.b) ? I.fib.a : I.fib.b;
     return d(q) < (touch ? 22 : 12) ? q : null;
   };
+  let axisTap = 0;
+  const onAxis = (p) => p.x >= L.pw && p.y < L.mh;
+  const scaleY = (ys, from = view.ys, yo = view.yo) => { ys = Math.max(0.2, Math.min(20, ys)); if (Math.abs(ys - 1) < 0.03) ys = 1; view.yo = yo * ys / from; view.ys = ys; draw(); };
   const setCross = (p) => { cross = {i: iAt(p.x), y: Math.max(1, Math.min(H - L.time, p.y))}; draw(); };
   const moveFib = (p) => {
     let best = null, bd = 30;
@@ -356,30 +406,36 @@
     const p = at(e); pts.set(e.pointerId, p); cv.setPointerCapture(e.pointerId); clearTimeout(hold); moved = false;
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; return; }
     if (pts.size > 2) return;
+    if (onAxis(p)) {   // 가격축: 위로 끌면 확대, 아래로 끌면 축소, 두 번 누르면 원래대로
+      const now = Date.now(); cross = null;
+      if (now - axisTap < 350) { view.ys = 1; view.yo = 0; axisTap = 0; } else axisTap = now;
+      drag = {axis: true, y: p.y, ys: view.ys, yo: view.yo}; draw(); return;
+    }
     const h = handle(p, e.pointerType !== 'mouse');
     if (h) { cross = null; drag = {k: h === I.fib.a ? 'a' : 'b', h}; draw(); return; }
-    drag = {pan: true, x: p.x, y: p.y, off: view.off, had: !!cross};
+    drag = {pan: true, x: p.x, y: p.y, off: view.off, yo: view.yo, had: !!cross};
     if (e.pointerType !== 'mouse') hold = setTimeout(() => { if (drag && drag.pan && !moved) { drag = {cross: true}; setCross(p); } }, 320);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!B) return;
     const p = at(e);
-    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { cv.style.cursor = handle(p) ? 'grab' : 'crosshair'; if (p.x < L.pw) setCross(p); else if (cross) { cross = null; draw(); } } return; }
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { cv.style.cursor = onAxis(p) ? 'ns-resize' : handle(p) ? 'grab' : 'crosshair'; if (p.x < L.pw) setCross(p); else if (cross) { cross = null; draw(); } } return; }
     pts.set(e.pointerId, p);
     if (pinch && pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = (a.x + b.x) / 2;
       view.off += (m - pinch.m) / view.bw; zoom(Math.max(0.5, Math.min(2, d / Math.max(10, pinch.d))), m); pinch = {d, m}; return;
     }
     if (!drag) return;
+    if (drag.axis) { if (Math.abs(p.y - drag.y) > 4) { axisTap = 0; scaleY(drag.ys * Math.exp((drag.y - p.y) / 130), drag.ys, drag.yo); } return; }
     if (drag.k) { moveFib(p); return; }
     if (drag.cross) { setCross(p); return; }
     if (!moved && Math.hypot(p.x - drag.x, p.y - drag.y) > 6) { moved = true; clearTimeout(hold); cross = null; }
-    if (moved) { view.off = drag.off + (p.x - drag.x) / view.bw; clamp(); draw(); }
+    if (moved) { view.off = drag.off + (p.x - drag.x) / view.bw; if (view.ys !== 1) view.yo = drag.yo + p.y - drag.y; clamp(); draw(); }
   });
   const up = (e) => {
     if (!pts.delete(e.pointerId)) return;
     clearTimeout(hold);
-    if (pinch) { if (pts.size < 2) pinch = null; drag = null; const r = [...pts.values()][0]; if (r) { drag = {pan: true, x: r.x, y: r.y, off: view.off}; moved = true; } return; }
+    if (pinch) { if (pts.size < 2) pinch = null; drag = null; const r = [...pts.values()][0]; if (r) { drag = {pan: true, x: r.x, y: r.y, off: view.off, yo: view.yo}; moved = true; } return; }
     if (drag && drag.k) {
       if (I.fib.manual) { manual[fibKey()] = {a: {t: B.t[I.fib.a.i], top: I.fib.a.top}, b: {t: B.t[I.fib.b.i], top: I.fib.b.top}}; save('stock.fib', manual); setFib(); }
     } else if (drag && drag.pan && !moved && e.type === 'pointerup' && e.pointerType !== 'mouse') cross = null;
@@ -392,6 +448,7 @@
   cv.addEventListener('wheel', (e) => {
     if (!B) return;
     e.preventDefault();
+    if (onAxis(at(e))) { scaleY(view.ys * Math.exp(-e.deltaY * 0.0016)); return; }
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { view.off -= e.deltaX / view.bw; clamp(); draw(); } else zoom(Math.exp(-e.deltaY * 0.0016), Math.min(at(e).x, L.pw));
   }, {passive: false});
   const mid = () => L.pw - PAD;
@@ -401,7 +458,7 @@
   });
   $('#zin').onclick = () => B && zoom(1.35, mid());
   $('#zout').onclick = () => B && zoom(1 / 1.35, mid());
-  $('#all').onclick = () => { if (B) { view.bw = Math.min(9, (L.pw - PAD) / B.c.length); view.off = 0; clamp(); draw(); } };
+  $('#all').onclick = () => { if (B) { view.bw = Math.min(9, (L.pw - PAD) / B.c.length); view.off = 0; view.ys = 1; view.yo = 0; clamp(); draw(); } };
   $('#home').onclick = () => { cross = null; home(); };
   $('#refib').onclick = () => { delete manual[fibKey()]; save('stock.fib', manual); setFib(); summary(); draw(); };
 

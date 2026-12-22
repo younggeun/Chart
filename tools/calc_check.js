@@ -10,6 +10,10 @@ if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFil
  for(let j=1;j<Z.length-1;j++){const t=Z[j].top,a=t?b.h:b.l,o=t?b.l:b.h,g=t?1:-1;for(let i=Z[j-1].i+1;i<Z[j+1].i;i++)if((a[i]-Z[j].p)*g>0){let out=i>Z[j].i;for(let m=Z[j].i+1;m<i;m++)if((o[m]-o[i])*g<0)out=false;ck(k+' zz ext '+b.t[i],out)}}
  // FVG: 남은 구간을 이후 봉이 안 건드렸는지
  const G=C.fvg(b.h,b.l,b.c);ck(k+' fvg',G.every(q=>{for(let i=q.i+2;i<n;i++)if(b.l[i]<q.hi&&b.h[i]>q.lo&&(q.up?b.l[i]<q.hi:b.h[i]>q.lo))return false;return true}));
+ // 구조: 깬 봉이 종가로 처음 넘었는지, 이름이 맞는지
+ for(const Z of [3,5.5,9].map(m=>C.zigzag(b.h,b.l,b.c,m))){const E=C.structure(b.c,Z),sg=e=>e.up?1:-1;ck(k+' bos',E.every((e,j)=>(b.c[e.i]-e.p)*sg(e)>0&&b.c.slice(e.from+1,e.i).every(v=>(v-e.p)*sg(e)<=0)&&e.p===(e.up?b.h:b.l)[e.from]&&e.turn===(j>0&&E[j-1].up!==e.up)&&(!j||e.i>=E[j-1].i)));
+ // 오더블록: 반대색 캔들이고, 깬 뒤 종가가 반대편으로 나간 적이 없는지
+ const O=C.orderBlocks(b.o,b.h,b.l,b.c,E);ck(k+' ob',O.every(q=>(q.up?b.c[q.i]<b.o[q.i]:b.c[q.i]>b.o[q.i])&&q.lo===b.l[q.i]&&q.hi===b.h[q.i]&&q.i<=q.at&&b.c.slice(q.at+1).every(v=>q.up?v>=q.lo:v<=q.hi)))}
  const F=C.rangeFib(b.h,b.l,Math.max(0,n-105),n-1);if(F){const H=Math.max(...b.h.slice(-105)),W=Math.min(...b.l.slice(-105));ck(k+' 피보',F.a.i<F.b.i&&Math.max(F.a.p,F.b.p)===H&&Math.min(F.a.p,F.b.p)===W)}const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
  const h=C.macd(b.c);ck(k+' macd',n<40||near(h.hist[n-1],h.line[n-1]-h.signal[n-1]));
  for(const fr of [0,Math.max(0,n-60),n-1]){const vp=C.profile(b,fr,n-1);if(!vp)continue;const T=b.v.slice(fr).reduce((a,v)=>a+v,0),S=vp.v.reduce((a,v)=>a+v,0),I=vp.v.slice(vp.l,vp.h+1).reduce((a,v)=>a+v,0);
