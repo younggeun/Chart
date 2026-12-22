@@ -2,7 +2,8 @@
 
 장기 추세 채널: 나스닥, SPY, SOXX, 코스피, 코스닥, 금, 비트코인, 원/달러의 월봉·주봉 로그 추세 채널.
 
-- `docs/index.html` 페이지 (계산과 차트). 같은 이름의 Claude 아티팩트와 같은 코드
+- `docs/index.html` 페이지 (계산과 차트). 같은 이름의 Claude 아티팩트에서 출발했고, 비교 표·채널 위치·비트코인 곡선 채널은 여기에만 있음
+- `docs/overview.js` 여덟 종목 한눈에 비교 (채널 위치와 변화)
 - `docs/runtime.js`, `docs/theme.css` 아티팩트가 주던 기능과 색을 대신하는 부분
 - `docs/data.json` 월봉·주봉 종가. `python -m tools.channel_data`로 갱신 (야후, 네이버)
 - `.github/workflows/data.yml` 평일 두 번 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포

@@ -18,3 +18,26 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var
 main{max-width:1120px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 [hidden]{display:none!important}
 #foot{margin:16px 0 0;font-size:12px;color:var(--color-fg-muted)}
+/* 한눈에 비교 */
+.ov-row{display:grid;grid-template-columns:66px minmax(0,1fr) 46px 36px 36px;gap:8px;align-items:center;width:100%;padding:5px 6px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left}
+button.ov-row{cursor:pointer;min-height:44px}
+button.ov-row:hover,button.ov-row[aria-current]{background:var(--color-bg)}
+button.ov-row:focus-visible{outline:2px solid var(--color-fg)}
+.ov-head{font-size:12px;color:var(--color-fg-muted);padding-bottom:0}
+.ov-scale,.ov-g{position:relative;display:block;height:18px}
+.ov-scale i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+.ov-g i{position:absolute;top:4px;height:10px}
+.ov-b2{left:16.667%;right:16.667%;background:var(--ch);opacity:.2}
+.ov-b1{left:33.333%;right:33.333%;background:var(--ch);opacity:.3}
+.ov-g .ov-mid{left:50%;width:1.5px;top:1px;height:16px;background:var(--ch)}
+.ov-g .ov-dot{width:12px;height:12px;top:3px;margin-left:-6px;border-radius:50%;background:var(--s0);box-shadow:0 0 0 2px var(--color-panel)}
+.ov-name{font-weight:600;line-height:1.25;white-space:nowrap}
+.ov-name small{display:block;font-size:12px;font-weight:400;color:var(--color-fg-muted)}
+.ov-n{text-align:right;font-size:12px;color:var(--color-fg-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-z{font-size:14px;font-weight:600;color:var(--color-fg)}
+@media (min-width:700px){.ov-row{grid-template-columns:110px minmax(0,1fr) 70px 60px 60px;gap:14px}}
+/* 종목 버튼: 한 줄로 밀어 보고, 내려가도 위에 붙어 있음 */
+#symbols.nq-syms{position:sticky;top:0;z-index:3;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:var(--color-bg);margin:0 -16px;padding:8px 16px}
+#symbols::-webkit-scrollbar{display:none}
+#symbols .nq-range{flex:none}
+#detail{scroll-margin-top:0}

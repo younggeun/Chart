@@ -58,11 +58,26 @@
 </style>
 <script src="vendor/d3-7.9.0.min.js"></script>
 <script src="runtime.js"></script>
+<script src="overview.js"></script>
 </head>
 <body>
 <main>
 <div class="nq">
   <h1 class="nq-title" id="top">장기 추세 채널</h1>
+  <section class="nq-card" id="overview">
+    <div class="nq-head">
+      <h2>한눈에 비교</h2>
+      <div class="nq-btns" role="group" aria-label="비교할 채널">
+        <button class="nq-range nq-ch" data-ch="t71" aria-pressed="false">전체</button>
+        <button class="nq-range nq-ch" data-ch="t11" aria-pressed="true">2011~</button>
+        <button class="nq-range nq-ch" data-ch="tw" aria-pressed="false">주봉 3년</button>
+      </div>
+    </div>
+    <div data-draw="overview" style="margin-top:8px;min-height:380px"></div>
+    <p class="nq-hint">추세선에서 표준편차(σ)의 몇 배만큼 떨어져 있는지예요. 1주, 4주는 지난주와 4주 전 종가 때보다 몇 σ 움직였는지예요. 누르면 차트로 가요.</p>
+  </section>
+
+  <div id="detail"></div>
   <div class="nq-syms" id="symbols" role="group" aria-label="종목">
     <button class="nq-range nq-sym" data-sym="NASDAQ:IXIC" aria-pressed="true">나스닥</button>
     <button class="nq-range nq-sym" data-sym="AMEX:SPY" aria-pressed="false">SPY</button>
@@ -105,7 +120,13 @@
       <button class="nq-tog nq-t11" data-series="t11" aria-pressed="true"><i class="nq-sw nq-sw-11"></i>2011~ 채널</button>
       <button class="nq-tog" data-series="tw" aria-pressed="true"><i class="nq-sw nq-sw-w"></i>주봉 3년 채널</button>
     </div>
+    <div class="nq-btns" role="group" aria-label="아래 칸에 볼 것">
+      <button class="nq-range nq-low" data-low="dd" aria-pressed="true">아래 칸: 하락폭</button>
+      <button class="nq-range nq-low" data-low="pos" aria-pressed="false">채널 위치(σ)</button>
+    </div>
     <div class="nq-chart dash-skeleton" data-draw="chart" data-source="ixic fit weekly wfit"></div>
+    <p class="nq-take" data-draw="rank" style="margin-top:8px">—</p>
+    <p class="nq-hint nq-curve" hidden>비트코인은 상승률이 해마다 줄어서, 직선 대신 점점 눕는 곡선 채널로 그려요.</p>
     <p class="nq-hint">누르거나 문지르면 그 달의 값이 보여요. 두 손가락이나 마우스 휠로 확대하고, 확대한 뒤 옆으로 끌어 옮겨요. 오른쪽 음영은 예상 구간이에요.</p>
   </section>
 
@@ -129,7 +150,9 @@
 
   <details id="method">
     <summary>계산 방법</summary>
-    <p>월말 종가의 로그값에 최소제곱 직선을 맞춘 추세예요. 전체 채널은 받아 둔 첫 월봉부터, 2011~ 채널은 2011년 1월부터의 월봉으로 계산해요. 위 버튼으로 나스닥 종합지수, SPY, SOXX, 코스피, 코스닥, 금, 비트코인, 원/달러를 골라요. 금은 달러와의 고정이 풀린 1971년 8월부터 써요. 비트코인은 2011년부터라 전체 채널과 2011~ 채널이 같아서 하나만 보여줘요.</p>
+    <p>월말 종가의 로그값에 최소제곱 직선을 맞춘 추세예요. 전체 채널은 받아 둔 첫 월봉부터, 2011~ 채널은 2011년 1월부터의 월봉으로 계산해요. 위 버튼으로 나스닥 종합지수, SPY, SOXX, 코스피, 코스닥, 금, 비트코인, 원/달러를 골라요. 금은 달러와의 고정이 풀린 1971년 8월부터 써요. </p>
+    <p>비트코인의 월봉 채널은 시간에도 로그를 씌운 곡선이에요 (2009년 1월부터 지난 달수의 로그값에 맞춘 직선). 기록이 2011년부터라 전체 채널과 2011~ 채널이 같아서 하나만 보여줘요. 추세 기울기는 지금 시점의 값이에요.</p>
+    <p>채널 위치의 과거 값은 지금 그린 채널로 계산해요. 그 당시에 그렸을 채널로 본 값과는 달라요.</p>
     <p>띠는 추세에서 벗어난 정도의 표준편차(σ)로, 진한 띠가 ±1σ, 연한 띠가 ±2σ예요. +1.3σ는 종가가 중간선에서 1σ 폭의 1.3배만큼 위에 있다는 뜻이에요. 월봉과 주봉은 미리 받아 둔 data.json에서 읽고, 이번 달 봉은 진행 중이라 값이 바뀔 수 있어요.</p>
     <p>주봉 3년 채널은 최근 156주 주봉 종가의 로그값에 같은 방식으로 직선을 맞춘 단기 채널이에요. 연한 굵은 선은 주봉 종가예요. 전고점 대비 하락폭은 월봉 종가를 기준으로, 그 달까지 나온 가장 높은 월봉 종가에서 몇 % 떨어져 있는지예요.</p>
     <p>차트에서 채운 점은 종가가 +2σ 위로, 빈 점은 −2σ 아래로 벗어난 달이에요. 주봉 3년 채널은 앞으로 1년만 이어 그려요.</p>
@@ -220,9 +243,12 @@ dash.calc('fit', {
   inputs: ['ixic'],
   fn: (ixic) => {
     const rows = ixic.filter((r) => Number(r.close) > 0).map((r) => ({date: r.date, close: Number(r.close)}));
+    // 비트코인은 2009년 1월부터 지난 달수의 로그를 가로축으로 써서 곡선 채널이 됨
+    const curve = dash.params().symbol === 'CRYPTO:BTCUSD';
+    const X = (r, i) => (curve ? Math.log((Number(r.date.slice(0, 4)) - 2009) * 12 + Number(r.date.slice(5))) : i);
     const reg = (from) => {
       const p = [];
-      rows.forEach((r, i) => { if (r.date >= from) p.push([i, Math.log(r.close)]); });
+      rows.forEach((r, i) => { if (r.date >= from) p.push([X(r, i), Math.log(r.close)]); });
       const n = p.length;
       const mx = p.reduce((s, q) => s + q[0], 0) / n, my = p.reduce((s, q) => s + q[1], 0) / n;
       let sxy = 0, sxx = 0;
@@ -243,7 +269,7 @@ dash.calc('fit', {
       const o = {date: r.date, close: r.close, future: r.close == null};
       if (r.close != null) { peak = Math.max(peak, r.close); o.peak = peak; o.dd = (r.close / peak - 1) * 100; }
       for (const [k, f] of [['t71', f71], ['t11', f11]]) {
-        const on = r.date >= f.from, m = f.a + f.b * i;
+        const on = r.date >= f.from, m = f.a + f.b * X(r, i);
         o[k] = on ? Math.exp(m) : null;
         o[k + '_h1'] = on ? Math.exp(m + f.s) : null;
         o[k + '_l1'] = on ? Math.exp(m - f.s) : null;
@@ -363,12 +389,28 @@ dash.calc('now', {
   }
   // 기록이 2011년부터면 두 채널이 같으므로 2011~ 쪽을 숨김
   const same = () => (firstM() || '') >= '2011-01';
-  dash.onData(() => { for (const e of document.querySelectorAll('.nq-t11')) e.hidden = same(); });
+  dash.onData(() => { for (const e of document.querySelectorAll('.nq-t11')) e.hidden = same(); for (const e of document.querySelectorAll('.nq-curve')) e.hidden = sym() !== 'CRYPTO:BTCUSD'; });
+  // 비교 표에서 고른 채널로 본 위치(σ)
+  const chan = () => (window.__nqCh === 'tw' ? 'tw' : window.__nqCh === 't71' || same() ? 't71' : 't11');
+  const CH = {t71: '전체 채널', t11: '2011~ 채널', tw: '주봉 3년 채널'};
+  const zAt = (r, k) => (r.close == null || r[k] == null ? null : Math.log(r.close / r[k]) / Math.log(r[k + '_h1'] / r[k]));
+  dash.draw('rank', (el) => {
+    const k = chan(), D = dash.data(k === 'tw' ? 'wfit' : 'fit');
+    if (D.status !== 'ok') { el.textContent = '—'; return; }
+    const z = D.data.map((r) => zAt(r, k)).filter((v) => v != null), now = z[z.length - 1], n = z.filter((v) => v > now).length, u = k === 'tw' ? '주' : '달';
+    const b = document.createElement('b');
+    b.textContent = `${z.length}${u} 중 ${n}${u}(${(n / z.length * 100).toFixed(0)}%)`;
+    el.replaceChildren(`${CH[k]}에서 지금은 ${zf(now)}. 지금보다 높았던 때는 `, b, '이에요.');
+  });
+  for (const b of document.querySelectorAll('.nq-low')) b.addEventListener('click', () => {
+    for (const o of document.querySelectorAll('.nq-low')) o.setAttribute('aria-pressed', String(o === b));
+    dash.draw('chart');
+  });
   const isOn = (k) => { if (k === 't11' && same()) return false; const b = document.querySelector('.nq-tog[data-series="' + k + '"]'); return !b || b.getAttribute('aria-pressed') !== 'false'; };
 
-  for (const b of document.querySelectorAll('.nq-range:not(.nq-sym)')) {
+  for (const b of document.querySelectorAll('.nq-range[data-range]')) {
     b.addEventListener('click', () => {
-      for (const o of document.querySelectorAll('.nq-range:not(.nq-sym)')) o.setAttribute('aria-pressed', String(o === b));
+      for (const o of document.querySelectorAll('.nq-range[data-range]')) o.setAttribute('aria-pressed', String(o === b));
       window.__nqPick = b.dataset.range;
       dash.draw('chart');
     });
@@ -435,6 +477,10 @@ dash.calc('now', {
       const realRows = rows.filter((r) => r.close != null);
       const lastReal = realRows[realRows.length - 1].d;
       const on = {close: isOn('close'), t71: isOn('t71'), t11: isOn('t11'), tw: isOn('tw') && wrows.length > 0};
+      const lowBtn = document.querySelector('.nq-low[aria-pressed="true"]');
+      const pos = !!lowBtn && lowBtn.dataset.low === 'pos', lk = chan();
+      const lowRows = (pos && lk === 'tw' ? wrows : rows).map((r) => ({date: r.date, d: r.d, v: pos ? zAt(r, lk) : r.dd})).filter((r) => r.v != null);
+      const lowAt = new Map(lowRows.map((r) => [r.date, r.v]));
       const defs = svg.append('defs');
       defs.append('clipPath').attr('id', 'nqclip').append('rect')
         .attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', mainBot - m.t);
@@ -448,7 +494,7 @@ dash.calc('now', {
       const gY = svg.append('g').attr('transform', `translate(${m.l},0)`);
       const gYd = svg.append('g').attr('transform', `translate(${m.l},0)`);
       svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', mainBot).attr('y2', mainBot).style('stroke', 'var(--cds-chart-axis)');
-      svg.append('text').attr('x', m.l).attr('y', ddTop - 10).text('전고점 대비 하락폭 (월봉 종가)');
+      svg.append('text').attr('x', m.l).attr('y', ddTop - 10).text(pos ? `채널 위치 (${CH[lk]}, σ)` : '전고점 대비 하락폭 (월봉 종가)');
       const bands = [['t71', 2, c[1], 0.10], ['t71', 1, c[1], 0.20], ['t11', 2, c[2], 0.16], ['t11', 1, c[2], 0.30]]
         .filter(([k]) => on[k])
         .map(([k, n, col, op]) => ({k, n, p: gPlot.append('path').style('fill', col).attr('fill-opacity', op).attr('stroke', 'none')}));
@@ -516,7 +562,8 @@ dash.calc('now', {
         focus.attr('display', null);
         fLine.attr('x1', px).attr('x2', px).attr('y1', m.t).attr('y2', ddBot);
         fDot.attr('cx', px).attr('cy', r.close != null ? y(r.close) : 0).attr('display', r.close != null && on.close ? null : 'none');
-        fDot2.attr('cx', px).attr('cy', r.dd != null ? yd(r.dd) : 0).attr('display', r.dd != null ? null : 'none');
+        const lv = lowAt.get(r.date);
+        fDot2.attr('cx', px).attr('cy', lv != null ? yd(lv) : 0).attr('display', lv != null ? null : 'none');
         fillTip(r);
         if (narrow) return;
         const t = st.tip.node(), tw = t.offsetWidth || 240;
@@ -555,19 +602,19 @@ dash.calc('now', {
         futRect.attr('x', fx).attr('width', Math.max(0, W - m.r - fx));
         const lx = xz(lastReal) + 6;
         futLabel.attr('x', lx).attr('display', lx > m.l && lx < W - m.r - 24 ? null : 'none');
-        const ddVis = (vis.length ? vis : rows).map((r) => r.dd).filter((v) => v != null);
-        const ddMin = Math.min(-5, d3.min(ddVis) || -5);
-        yd = d3.scaleLinear().domain([ddMin * 1.08, 0]).range([ddBot, ddTop]);
-        ddArea.attr('d', d3.area().defined((r) => r.dd != null).x((r) => xz(r.d)).y0(yd(0)).y1((r) => yd(r.dd))(rows));
-        ddLine.attr('d', d3.line().defined((r) => r.dd != null).x((r) => xz(r.d)).y((r) => yd(r.dd))(rows));
+        const lowVis = lowRows.filter((r) => r.d >= d0 && r.d <= d1).map((r) => r.v);
+        const ddMin = Math.min(-5, d3.min(lowVis) || -5);
+        yd = d3.scaleLinear().domain(pos ? [Math.min(-2.3, (d3.min(lowVis) || 0) - 0.2), Math.max(2.3, (d3.max(lowVis) || 0) + 0.2)] : [ddMin * 1.08, 0]).range([ddBot, ddTop]);
+        ddArea.attr('d', d3.area().x((r) => xz(r.d)).y0(yd(0)).y1((r) => yd(r.v))(lowRows));
+        ddLine.attr('d', d3.line().x((r) => xz(r.d)).y((r) => yd(r.v))(lowRows));
         const yrs = (d1 - d0) / (365.25 * 864e5);
         const xAxis = d3.axisBottom(xz).ticks(Math.max(2, Math.floor((W - m.l - m.r) / 80)))
           .tickFormat(yrs > 4 ? d3.utcFormat('%Y') : d3.utcFormat('%y.%m')).tickSizeOuter(0);
         gX.call(xAxis);
         const yt = yTicks(lo, hi);
         gY.call(d3.axisLeft(y).tickValues(yt).tickFormat((v) => (v >= 1e6 ? fmt(v / 1e4) + '만' : fmt(v))).tickSizeOuter(0));
-        const ydt = yd.ticks(3);
-        gYd.call(d3.axisLeft(yd).tickValues(ydt).tickFormat((v) => v + '%').tickSizeOuter(0));
+        const ydt = pos ? [-2, 0, 2] : yd.ticks(3);
+        gYd.call(d3.axisLeft(yd).tickValues(ydt).tickFormat((v) => (pos ? (v > 0 ? '+' : '') + v + 'σ' : v + '%')).tickSizeOuter(0));
         for (const g of [gX, gY, gYd]) { g.selectAll('.domain,.tick line').style('stroke', 'var(--cds-chart-axis)'); }
         gGrid.selectAll('line').data(yt.map((v) => y(v)).concat(ydt.map((v) => yd(v)))).join('line')
           .attr('x1', m.l).attr('x2', W - m.r).attr('y1', (v) => v).attr('y2', (v) => v)
@@ -599,7 +646,7 @@ dash.calc('now', {
       const end = rows[rows.length - 1].d;
       let span = st.dom || [rows[0].d, end];
       if (key || sig !== st.sig) {
-        const b = document.querySelector('.nq-range:not(.nq-sym)[aria-pressed="true"]');
+        const b = document.querySelector('.nq-range[data-range][aria-pressed="true"]');
         const pick = key || (b ? b.dataset.range : 'all');
         const a = {2000: parseM('2000-01'), 2011: parseM('2011-01'), '5y': d3.utcYear.offset(lastReal, -5), '3y': d3.utcYear.offset(lastReal, -3)}[pick];
         span = [a && a > rows[0].d ? a : rows[0].d, end];

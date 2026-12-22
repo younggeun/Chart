@@ -43,6 +43,7 @@
     loader: (id, o) => { loaders[id] = o.fn; },
     calc: (id, o) => { calcs[id] = o; },
     params: () => params,
+    all: () => (status === 'ok' ? store.symbols : null),
     setParams: (p) => {
       params = {...params, ...p}; cache = {};
       if (store) history.replaceState(null, '', '#' + current().key);
