@@ -6,7 +6,8 @@ if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFil
  for(const m of [5,20,200]){const s=C.sma(b.c,m);for(const i of [m-1,n-1])if(i<n&&i>=m-1)ck(k+' sma'+m,near(s[i],b.c.slice(i-m+1,i+1).reduce((a,v)=>a+v,0)/m))}
  const Z=C.zigzag(b.h,b.l,b.c,5.5);ck(k+' zz alt',Z.every((q,i)=>!i||(q.top!==Z[i-1].top&&q.i>Z[i-1].i&&(q.top?q.p>Z[i-1].p:q.p<Z[i-1].p))));
  // 확정된 점은 양옆 구간의 진짜 최고/최저인지
- for(let j=1;j<Z.length-1;j++){const s=(Z[j].top?b.h:b.l).slice(Z[j-1].i+1,Z[j+1].i);ck(k+' zz ext '+j,Z[j].p===(Z[j].top?Math.max(...s):Math.min(...s)))}
+ // 예외: 새 저점(고점)을 찍으면서 앞 꼭짓점까지 넘긴 봉 하나는 어느 쪽인지 정할 수 없다
+ for(let j=1;j<Z.length-1;j++){const t=Z[j].top,a=t?b.h:b.l,o=t?b.l:b.h,g=t?1:-1;for(let i=Z[j-1].i+1;i<Z[j+1].i;i++)if((a[i]-Z[j].p)*g>0){let out=i>Z[j].i;for(let m=Z[j].i+1;m<i;m++)if((o[m]-o[i])*g<0)out=false;ck(k+' zz ext '+b.t[i],out)}}
  // FVG: 남은 구간을 이후 봉이 안 건드렸는지
  const G=C.fvg(b.h,b.l,b.c);ck(k+' fvg',G.every(q=>{for(let i=q.i+2;i<n;i++)if(b.l[i]<q.hi&&b.h[i]>q.lo&&(q.up?b.l[i]<q.hi:b.h[i]>q.lo))return false;return true}));
  const F=C.autoFib(Z,b.c[n-1]);const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));

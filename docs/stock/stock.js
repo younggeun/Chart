@@ -240,8 +240,11 @@
         if (q.y < 8 || q.y > mh - 6 || done.some((d) => Math.abs(d - q.y) < 13)) continue;
         done.push(q.y); g.font = (q.major ? '600 ' : '') + '10.5px ' + css.font;
         const t = `${(q.r * 100).toFixed(1).replace('.0', '')}%  ${comma(Math.round(q.v))}`;
-        g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(3, q.y - 7, g.measureText(t).width + 8, 14); g.globalAlpha = 1;
-        g.fillStyle = q.major ? css.fg : css.mut; g.fillText(t, 7, q.y + 0.5);
+        const tw = g.measureText(t).width;
+        let tx = 7;      // 손잡이가 글자를 가리면 손잡이 오른쪽으로 비킨다
+        for (const z of [F.a, F.b].sort((p, r) => p.i - r.i)) { const hx = x(z.i); if (Math.abs(y(z.p) - q.y) < 13 && hx > tx - 10 && hx < tx + tw + 10) tx = hx + 11; }
+        g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(tx - 4, q.y - 7, tw + 8, 14); g.globalAlpha = 1;
+        g.fillStyle = q.major ? css.fg : css.mut; g.fillText(t, tx, q.y + 0.5);
       }
       for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
       g.font = '11px ' + css.font;

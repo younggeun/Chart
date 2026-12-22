@@ -3,7 +3,7 @@ name: probe-stocks
 on:
   push:
     branches: [claude/festive-newton-aqhgnb]
-    paths: [tools/calc_check.js, tools/check_stock.py, tools/stock_data.py, .github/workflows/probe.yml]
+    paths: [docs/stock/calc.js, tools/calc_check.js, tools/check_stock.py, tools/stock_data.py, .github/workflows/probe.yml]
 permissions: { contents: read }
 jobs:
   sample:
@@ -17,4 +17,3 @@ jobs:
       - run: python -u -m tools.stock_data --index
       - run: python -u -m tools.check_stock
       - run: node tools/calc_check.js | tail -40 | sed 's/^/NV /'
-      - run: cd docs/stock/data && tar cf - list.json 000660.json.gz 000660.h1.json.gz 004170.json.gz 004170.h1.json.gz 005380.json.gz 005380.h1.json.gz 005930.json.gz 005930.h1.json.gz 006040.json.gz 006040.h1.json.gz 006800.json.gz 006800.h1.json.gz 007390.json.gz 007390.h1.json.gz 009150.json.gz 009150.h1.json.gz 028260.json.gz 028260.h1.json.gz 032830.json.gz 032830.h1.json.gz 035720.json.gz 035720.h1.json.gz 036540.json.gz 036540.h1.json.gz 036570.json.gz 036570.h1.json.gz 038500.json.gz 038500.h1.json.gz 047040.json.gz 047040.h1.json.gz 095340.json.gz 095340.h1.json.gz 101490.json.gz 101490.h1.json.gz 105560.json.gz 105560.h1.json.gz 192820.json.gz 192820.h1.json.gz 207940.json.gz 207940.h1.json.gz 247540.json.gz 247540.h1.json.gz 278470.json.gz 278470.h1.json.gz 298050.json.gz 298050.h1.json.gz 373220.json.gz 373220.h1.json.gz 383220.json.gz 383220.h1.json.gz 402340.json.gz 402340.h1.json.gz 443060.json.gz 443060.h1.json.gz 445680.json.gz 445680.h1.json.gz 458870.json.gz 458870.h1.json.gz 466100.json.gz 466100.h1.json.gz | base64 -w 3000 | sed 's/^/B64 /'

@@ -22,7 +22,7 @@
     for (let i = 1; i < c.length; i++) {
       const x = c[i] - c[i - 1], up = Math.max(x, 0), dn = Math.max(-x, 0);
       if (i <= n) { u += up / n; d += dn / n; } else { u = (u * (n - 1) + up) / n; d = (d * (n - 1) + dn) / n; }
-      if (i >= n) out[i] = u + d === 0 ? 50 : 100 * u / (u + d);
+      if (i >= n) out[i] = u + d === 0 ? 50 : Math.min(100, 100 * u / (u + d));
     }
     return out;
   };
