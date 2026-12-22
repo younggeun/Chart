@@ -19,7 +19,7 @@ if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFil
  const F=C.rangeFib(b.h,b.l,Math.max(0,n-105),n-1);if(F){const H=Math.max(...b.h.slice(-105)),W=Math.min(...b.l.slice(-105));ck(k+' 피보',F.a.i<F.b.i&&Math.max(F.a.p,F.b.p)===H&&Math.min(F.a.p,F.b.p)===W)}const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
  const h=C.macd(b.c);ck(k+' macd',n<40||near(h.hist[n-1],h.line[n-1]-h.signal[n-1]));
  for(const fr of [0,Math.max(0,n-60),n-1]){const vp=C.profile(b,fr,n-1);if(!vp)continue;const T=b.v.slice(fr).reduce((a,v)=>a+v,0),S=vp.v.reduce((a,v)=>a+v,0),I=vp.v.slice(vp.l,vp.h+1).reduce((a,v)=>a+v,0);
- ck(k+' vp합',Math.abs(S/T-1)<1e-6);ck(k+' va70 '+I/T,I/T>=.6999&&(I-Math.min(vp.v[vp.l],vp.v[vp.h]))/T<.75);ck(k+' vp순서',vp.val<vp.poc&&vp.poc<vp.vah);if(0)console.log(k,'최근60봉',[vp.val,vp.poc,vp.vah].map(Math.round))}
+ ck(k+' vp합',Math.abs(S/T-1)<1e-6);ck(k+' va70 '+I/T,I/T>=.6999&&(I-Math.max(vp.v[vp.l],vp.v[vp.h]))/T<.7000001);ck(k+' vp순서',vp.val<vp.poc&&vp.poc<vp.vah);if(0)console.log(k,'최근60봉',[vp.val,vp.poc,vp.vah].map(Math.round))}
  if(0)console.log(k,n,'파동',Z.length,'피보',F&&[b.t[F.a.i],F.a.p,b.t[F.b.i],F.b.p].join(' '),'fvg',G.length)}
  // 4시간봉 두 개 = 일봉
  const D=new Map(d.d.t.map((t,i)=>[t,i]));let c=0,m=0;for(let i=0;i<d.h4.t.length;i+=2){const j=D.get(Math.floor(d.h4.t[i]/100));if(j==null)continue;c++;if(d.h4.c[i+1]!==d.d.c[j]||d.h4.o[i]!==d.d.o[j]||Math.max(d.h4.h[i],d.h4.h[i+1])!==d.d.h[j]||Math.min(d.h4.l[i],d.h4.l[i+1])!==d.d.l[j]||d.h4.v[i]+d.h4.v[i+1]!==d.d.v[j])m++}ck(code+' 4h=일봉 '+m+'/'+c,m===0)}

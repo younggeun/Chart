@@ -1,5 +1,5 @@
 name: probe
-on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [.github/workflows/probe.yml, tools/stock_data.py] } }
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [.github/workflows/probe.yml, tools/probe_full.py, tools/probe_ui.js] } }
 permissions: { contents: read }
 jobs:
   p:
@@ -7,24 +7,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q "requests>=2.31"; python3 -u -m tools.stock_data
-      - run: python3 -m tools.check_stock | cut -c1-1500 & node tools/calc_check.js | tail -25 | sed 's/^/NV /' & wait
-        if: always()
-      - if: always()
-        run: |
-          python3 - <<'P'
-          import json,glob,os,collections,gzip,base64
-          D='docs/stock/data/'; it=json.load(open(D+'list.json'))['items']; have=collections.Counter(v[3] for v in it)
-          print('NV 목록',len(it),'주식',have[0],'ETF',have[1],'시장',collections.Counter(v[2] for v in it))
-          sz=lambda c:(os.path.getsize(D+c+'.json.gz'),os.path.getsize(D+c+'.h1.json.gz') if os.path.exists(D+c+'.h1.json.gz') else 0)
-          for k,n in((0,'주식'),(1,'ETF')):
-              a=[sz(v[0]) for v in it if v[3]==k]; print('NV',n,'기본MB',round(sum(x for x,_ in a)/1e6),'1시간MB',round(sum(y for _,y in a)/1e6),'1시간없음',sum(y==0 for _,y in a))
-          old=[];short=0
-          for v in it:
-              d=json.loads(gzip.open(D+v[0]+'.json.gz').read())['d']
-              if d['t'][-1]<20261222: old.append((v[1],d['t'][-1]))
-              short+=len(d['t'])<60
-          print('NV 마지막날 이전',len(old),old[:15],'60일 미만',short)
-          print('NV list.json',os.path.getsize(D+'list.json'))
-          P
-          tar cf /tmp/s.tar docs/stock/data && ls -la /tmp/s.tar | sed 's/^/NV /'; date -u +'NV %F %T'
+      - id: c
+        uses: actions/cache@v4
+        with: { path: docs/stock/data, key: probe-full-1 }
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: pip install -q "requests>=2.31"; python3 -u -m tools.stock_data
+      - run: |
+          npm i --no-save --silent playwright-core
+          (python3 -m http.server -d docs 8103 >/dev/null 2>&1 &) ; sleep 1
+          python3 tools/probe_full.py & node tools/calc_check.js | tail -25 | sed 's/^/NV /' & wait
+          node tools/probe_ui.js; date -u +'NV %F %T'
