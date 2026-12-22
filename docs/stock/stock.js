@@ -1,0 +1,446 @@
+(() => {
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3};
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, vol: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h4: 0, d: 0, w: 1, m: 1}};
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const S = {...clone(DEF), ...load('stock.set', {})};
+  let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
+  let list = [], D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '';
+  const cache = new Map();
+
+  const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
+  const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
+  const css = {};
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'fib', 'fib2', 'zone', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+
+  // ---------- 데이터 ----------
+  const fetchJson = async (url) => {
+    const r = await fetch(url, {cache: 'no-cache'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
+    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  };
+  const open = async (code) => {
+    asked = code;
+    closeFind();
+    $('#msg').textContent = D ? '' : '불러오는 중이에요.';
+    try {
+      const d = cache.get(code) || await fetchJson(`data/${code}.json.gz`);
+      cache.set(code, d);
+      if (cache.size > 12) cache.delete(cache.keys().next().value);
+      if (asked !== code) return;
+      D = d;
+      recent = [code, ...recent.filter((x) => x !== code)].slice(0, 8); save('stock.recent', recent);
+      if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
+      document.title = d.name + ' 차트';
+      $('#msg').textContent = '';
+      setTf(S.tf);
+    } catch (e) {
+      if (asked !== code) return;
+      console.error(e);
+      $('#msg').textContent = D ? '' : '차트를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+      if (D) $('#sum').textContent = '그 종목을 불러오지 못했어요.';
+    }
+  };
+  const compute = () => {
+    const {h, l, c} = B;
+    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1])};
+    for (const n of MAS) I.ma[n] = C.sma(c, n);
+    setFib();
+  };
+  const fibKey = () => D.code + ':' + S.tf;
+  const setFib = () => {
+    const m = manual[fibKey()], at = (q) => { const i = B.t.indexOf(q.t); return i < 0 ? null : {i, top: q.top, p: q.top ? B.h[i] : B.l[i]}; };
+    const a = m && at(m.a), b = m && at(m.b);
+    I.fib = a && b && a.p !== b.p ? {a, b, manual: true} : C.autoFib(I.z, B.c[B.c.length - 1]);
+    $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib);
+  };
+  const setTf = (tf) => {
+    if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
+    S.tf = tf; save('stock.set', S);
+    B = D[tf]; cross = null; compute(); home(); panel(); head();
+  };
+
+  // ---------- 글자 ----------
+  const day = (t) => { const s = String(t), y = s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8), hh = s.slice(8); return `${y}.${m}${d ? '.' + d : ''}${hh ? ` ${+hh}시` : ''}`; };
+  const head = () => {
+    const d = D.d, n = d.c.length - 1, p = d.c[n], q = n ? d.c[n - 1] : p, up = p - q;
+    $('#nm').textContent = D.name; $('#code').textContent = `${D.code} ${D.market}`;
+    $('#last').textContent = comma(p);
+    $('#chg').textContent = `${up > 0 ? '▲' : up < 0 ? '▼' : ''} ${comma(Math.abs(up))} (${pct((p / q - 1) * 100, 2)})`;
+    $('#chg').className = up > 0 ? 'up' : up < 0 ? 'dn' : '';
+    const isFav = fav.includes(D.code);
+    $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
+    summary(); renderList();
+  };
+  const summary = () => {
+    const p = D.d.c[D.d.c.length - 1], top = Math.max(...D.m.h), box = $('#sum');
+    box.replaceChildren();
+    const add = (t, b) => { const e = document.createElement(b ? 'b' : 'span'); e.textContent = t; box.append(e); };
+    if (I.fib) {
+      const {a, b} = I.fib, r = (b.p - p) / (b.p - a.p) * 100, rise = b.p > a.p;
+      if (r < 0) add(rise ? '피보나치 고점 위 · ' : '피보나치 저점 아래 · ');
+      else if (r > 100) add(rise ? '상승분을 모두 되돌림 · ' : '하락분을 모두 회복 · ');
+      else { add(rise ? '상승분의 ' : '하락분의 '); add(r.toFixed(0) + '%', 1); add(rise ? ' 되돌림 · ' : ' 반등 · '); }
+    }
+    add('최고가 대비 '); add(pct((p / top - 1) * 100), 1);
+    $('#cv').setAttribute('aria-label', `${D.name} 캔들 차트. ${box.textContent}`);
+  };
+  const legend = () => {
+    const i = cross ? cross.i : B.c.length - 1, prev = i ? B.c[i - 1] : B.o[i], ch = (B.c[i] / prev - 1) * 100;
+    const o = $('#ohlc'), m = $('#mas'); o.replaceChildren(); m.replaceChildren();
+    const put = (box, t, col) => { const e = document.createElement('span'); e.textContent = t; if (col) e.style.color = col; box.append(e); };
+    put(o, day(B.t[i]), css.fg); put(o, '시 ' + comma(B.o[i])); put(o, '고 ' + comma(B.h[i])); put(o, '저 ' + comma(B.l[i])); put(o, '종 ' + comma(B.c[i]), css.fg);
+    put(o, pct(ch), ch > 0 ? css.up : ch < 0 ? css.dn : '');
+    for (const n of maOn()) if (I.ma[n][i] != null) put(m, `${n} ${comma(Math.round(I.ma[n][i]))}`, css['ma' + n]);
+    // 백만 원대 주가도 한 줄에 들어가게 글자를 줄임
+    for (const e of [o, m]) { e.style.fontSize = ''; const k = e.clientWidth / e.scrollWidth; if (k < 1) e.style.fontSize = Math.max(9, Math.floor(11.5 * k * 10) / 10) + 'px'; }
+  };
+  const maOn = () => MAS.filter((n) => S.ma[n] && (n !== 5 || S.tf === 'd'));
+
+  // ---------- 화면 좌표 ----------
+  const cv = $('#cv'), g = cv.getContext('2d');
+  let W = 0, H = 0, L = null;
+  const layout = () => {
+    g.font = '11px ' + css.font;
+    const axis = Math.ceil(g.measureText(comma(Math.max(...B.h.slice(-260)) * 1.05)).width) + 12;
+    const time = 20, subs = S.subs.length, sh = subs ? Math.max(48, Math.min(120, Math.round((H - time) * (subs === 1 ? 0.22 : 0.18)))) : 0;
+    L = {pw: W - axis, axis, mh: H - time - sh * subs, sh, time};
+    $('#stage').style.setProperty('--axis', axis + 'px');
+  };
+  const PAD = 48;  // 오른쪽 빈 칸: 피보나치 % 글자 자리
+  const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
+  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0}; view.home = view.bw; draw(); };
+  const x = (i) => L.pw - PAD - (B.c.length - 1 - i - view.off) * view.bw - view.bw / 2;
+  const iAt = (px) => Math.max(0, Math.min(B.c.length - 1, Math.round((px - L.pw + PAD + view.bw / 2) / view.bw + B.c.length - 1 - view.off)));
+  const clamp = () => {
+    view.bw = Math.max(minBw(), Math.min(40, view.bw));
+    const show = (L.pw - PAD) / view.bw;
+    view.off = Math.max(-show * 0.5, Math.min(Math.max(0, B.c.length - Math.min(show, 20)), view.off));
+  };
+  const zoom = (k, px) => { const i = (px - L.pw + PAD) / view.bw + B.c.length - 1 - view.off; view.bw *= k; clamp(); view.off = (px - L.pw + PAD) / view.bw + B.c.length - 1 - i; clamp(); draw(); };
+
+  // ---------- 그리기 ----------
+  let queued = false;
+  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) paint(); }); } };
+  let Y = null;
+  const paint = () => {
+    layout();
+    const {pw, mh, sh} = L, N = B.c.length, log = !!S.log[S.tf];
+    g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    g.fillStyle = css.bg; g.fillRect(0, 0, W, H);
+    g.font = '11px ' + css.font; g.textBaseline = 'middle';
+    const from = Math.max(0, iAt(-view.bw)), to = iAt(pw + view.bw);
+    let lo = Infinity, hi = 0;
+    for (let i = from; i <= to; i++) { lo = Math.min(lo, B.l[i]); hi = Math.max(hi, B.h[i]); }
+    if (hi === lo) { hi *= 1.05; lo *= 0.95; }
+    const f = log ? Math.log : (v) => v, inv = log ? Math.exp : (v) => v;
+    const top = 60, bot = mh - (S.on.vol ? mh * 0.14 : 14), a = f(lo), b = f(hi);
+    const y = (p) => bot - (f(p) - a) / (b - a) * (bot - top);
+    Y = {y, p: (py) => inv(a + (bot - py) / (bot - top) * (b - a))};
+    const vlo = Y.p(mh), vhi = Y.p(0);
+    const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    const clip = (y0, h) => { g.save(); g.beginPath(); g.rect(0, y0, pw, h); g.clip(); };
+
+    // 눈금
+    const ticks = [];
+    if (log && vhi / Math.max(vlo, 1e-9) > 5) { for (let e = Math.floor(Math.log10(Math.max(vlo, 1e-6))); e <= Math.log10(vhi); e++) for (const m of [1, 2, 5]) ticks.push(m * 10 ** e); }
+    else { const raw = (vhi - Math.max(vlo, 0)) / Math.max(3, mh / 62), e = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].find((m) => m * e >= raw) * e; for (let v = Math.max(st, Math.ceil(vlo / st) * st); v < vhi; v += st) ticks.push(v); }
+    g.strokeStyle = css.grid; g.lineWidth = 1;
+    for (const v of ticks) { const yy = Math.round(y(v)) + 0.5; if (yy > 4 && yy < mh - 4) line(0, yy, pw, yy); }
+
+    // 날짜
+    const key = (i) => { const s = String(B.t[i]), p = i ? String(B.t[i - 1]) : ''; return s.slice(0, 4) !== p.slice(0, 4) ? 3 : s.slice(4, 6) !== p.slice(4, 6) ? 2 : s.slice(6, 8) !== p.slice(6, 8) ? 1 : 0; };
+    const used = [], base = H - L.time / 2;
+    g.textAlign = 'center';
+    for (const lv of [3, 2, 1]) {
+      if (lv === 1 && (S.tf === 'm' || view.bw < 6)) continue;
+      for (let i = Math.max(1, from); i <= to; i++) {
+        const px = x(i);
+        if (key(i) !== lv || px < 16 || px > pw - 16 || used.some((u) => Math.abs(u - px) < 44)) continue;
+        used.push(px);
+        const s = String(B.t[i]);
+        g.strokeStyle = css.grid; line(Math.round(px) + 0.5, 0, Math.round(px) + 0.5, H - L.time);
+        g.fillStyle = css.mut; g.fillText(lv === 3 ? s.slice(0, 4) : lv === 2 ? +s.slice(4, 6) + '월' : +s.slice(6, 8) + '일', px, base);
+      }
+    }
+
+    clip(0, mh);
+    const tags = [], vps = [];
+    // 매물대
+    if (S.on.vp) {
+      const bins = 28, pr = C.profile(B, from, to, (p) => (bot - y(p)) / (bot - top), bins), mx = Math.max(...pr), hh = (bot - top) / bins;
+      // 현재가 아래에서 가장 두꺼운 곳 = 지지, 위에서 가장 두꺼운 곳 = 저항
+      const now = Math.floor((bot - y(B.c[N - 1])) / hh), best = (s, e) => { let k = -1; for (let j = Math.max(0, s); j < Math.min(bins, e); j++) if (pr[j] > 0 && (k < 0 || pr[j] > pr[k])) k = j; return k; };
+      const sup = best(0, now), res = best(now + 1, bins);
+      pr.forEach((v, k) => { const w = v / mx * pw * 0.3, on = k === sup || k === res; g.globalAlpha = on ? 0.45 : 0.13; g.fillStyle = k === sup ? css.up : k === res ? css.dn : css.fib2; g.fillRect(0, bot - (k + 1) * hh + 0.5, w, hh - 1); });
+      g.globalAlpha = 1;
+      for (const [k, name] of [[sup, '지지'], [res, '저항']]) if (k >= 0) { const yy = bot - (k + 0.5) * hh; vps.push({y: yy, name, w: pr[k] / mx * pw * 0.3}); tags.push({y: yy, t: comma(Number(Y.p(yy).toPrecision(3))), col: css.mut, w: 2.5}); }
+    }
+    // FVG
+    if (S.on.fvg) for (const q of I.fvg) {
+      const x0 = Math.max(0, x(q.i)), y1 = y(q.hi), y2 = y(q.lo), col = q.up ? css.up : css.dn;
+      g.globalAlpha = 0.13; g.fillStyle = col; g.fillRect(x0, y1, pw - x0, Math.max(2, y2 - y1));
+      g.globalAlpha = 0.6; g.fillRect(x0, q.up ? y2 - 1 : y1, pw - x0, 1); g.globalAlpha = 1;
+      tags.push({y: y(q.up ? q.lo : q.hi), t: comma(q.up ? q.lo : q.hi), col, w: 1});
+    }
+    // 거래량
+    const bodyW = Math.max(1, Math.min(view.bw * 0.72, view.bw - 1)), thin = view.bw < 2.4;
+    if (S.on.vol) {
+      let mv = 0; for (let i = from; i <= to; i++) mv = Math.max(mv, B.v[i]);
+      g.globalAlpha = 0.3;
+      if (mv) for (let i = from; i <= to; i++) { const h = B.v[i] / mv * mh * 0.12; g.fillStyle = B.c[i] >= B.o[i] ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, mh - h, bodyW, h); }
+      g.globalAlpha = 1;
+    }
+    // 피보나치
+    const F = S.on.fib && I.fib, fibs = [];
+    if (F) {
+      const x0 = Math.min(x(F.a.i), x(F.b.i)), P = (r) => F.b.p + (F.a.p - F.b.p) * r;
+      g.fillStyle = css.zone; g.fillRect(x0, Math.min(y(P(0.5)), y(P(0.618))), pw - x0, Math.abs(y(P(0.5)) - y(P(0.618))));
+      for (const r of C.LEVELS) {
+        const v = P(r); if (v <= 0) continue;
+        const major = r > 0.3 && r < 0.7, yy = y(v);
+        g.strokeStyle = major ? css.fib2 : css.fib; g.globalAlpha = major ? 0.8 : 0.75; g.setLineDash(major ? [] : [3, 3]); g.lineWidth = 1;
+        line(x0, Math.round(yy) + 0.5, pw, Math.round(yy) + 0.5);
+        fibs.push({y: yy, r, major}); tags.push({y: yy, t: comma(Math.round(v)), col: major ? css.fg : css.mut, w: major ? 3 : 2});
+      }
+      g.setLineDash([]); g.globalAlpha = 1;
+    }
+    // 캔들
+    for (let i = from; i <= to; i++) {
+      const px = x(i), up = B.c[i] > B.o[i] || (B.c[i] === B.o[i] && (!i || B.c[i] >= B.c[i - 1]));
+      g.fillStyle = up ? css.up : css.dn;
+      g.fillRect(thin ? px - Math.max(0.5, view.bw * 0.35) : Math.round(px) - 0.5, y(B.h[i]), thin ? Math.max(1, view.bw * 0.7) : 1, Math.max(1, y(B.l[i]) - y(B.h[i])));
+      if (!thin) { const y1 = y(Math.max(B.o[i], B.c[i])), y2 = y(Math.min(B.o[i], B.c[i])); g.fillRect(px - bodyW / 2, y1, bodyW, Math.max(1, y2 - y1)); }
+    }
+    g.textAlign = 'left'; g.fillStyle = css.fg;
+    for (const q of vps) g.fillText(q.name, 6, q.y);
+    // 이평선
+    const path = (arr, yy) => { g.beginPath(); let on = false; for (let i = Math.max(0, from - 1); i <= to; i++) { if (arr[i] == null) { on = false; continue; } if (on) g.lineTo(x(i), yy(arr[i])); else { g.moveTo(x(i), yy(arr[i])); on = true; } } g.stroke(); };
+    g.lineJoin = 'round';
+    for (const n of maOn()) { g.strokeStyle = css['ma' + n]; g.lineWidth = n === 200 ? 2.2 : n === 50 ? 1.6 : 1.2; g.globalAlpha = n < 20 ? 0.85 : 1; path(I.ma[n], (v) => (v > 0 ? y(v) : mh)); }
+    g.globalAlpha = 1;
+    // 지그재그
+    if (S.on.zz && I.z.length > 1) {
+      const Z = I.z, n = Z.length; g.strokeStyle = css.zz; g.lineWidth = 1.6;
+      g.beginPath(); Z.slice(0, n - 1).forEach((q, k) => (k ? g.lineTo(x(q.i), y(q.p)) : g.moveTo(x(q.i), y(q.p)))); g.stroke();
+      g.setLineDash([5, 4]); line(x(Z[n - 2].i), y(Z[n - 2].p), x(Z[n - 1].i), y(Z[n - 1].p)); g.setLineDash([]);
+    }
+    // 피보나치 손잡이와 % 글자
+    if (F) {
+      for (const q of [F.a, F.b]) { g.beginPath(); g.arc(x(q.i), y(q.p), drag && drag.h === q ? 9 : 5.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2; g.strokeStyle = css.fg; g.stroke(); }
+      g.textAlign = 'right'; let done = [];
+      for (const q of [...fibs].sort((p, r) => r.major - p.major)) {
+        if (q.y < 8 || q.y > mh - 6 || done.some((d) => Math.abs(d - q.y) < 12)) continue;
+        done.push(q.y); g.font = (q.major ? '600 ' : '') + '10.5px ' + css.font; g.fillStyle = q.major ? css.fg : css.mut;
+        g.fillText((q.r * 100).toFixed(1).replace('.0', '') + '%', pw - 4, q.y - 7);
+      }
+      g.font = '11px ' + css.font;
+    }
+    g.restore();
+
+    // 오른쪽 가격: 현재가 > 피보나치 > FVG > 눈금 순으로 자리 차지
+    const last = B.c[N - 1], ly = y(last), lab = [];
+    const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
+    g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
+    const upDay = N < 2 || last >= B.c[N - 2];
+    if (ly > 0 && ly < mh) {
+      g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
+      g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
+    }
+    for (const q of tags.sort((p, r) => r.w - p.w)) if (free(q.y)) { lab.push(q.y); g.fillStyle = q.col; g.font = (q.w === 3 ? '600 ' : '') + '11px ' + css.font; g.fillText(q.t, pw + 6, q.y); }
+    g.font = '11px ' + css.font; g.fillStyle = css.mut; g.globalAlpha = 0.65;
+    for (const v of ticks) { const yy = y(v); if (free(yy)) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
+    g.globalAlpha = 1;
+
+    // 아래 칸
+    const ci = cross ? cross.i : N - 1;
+    S.subs.forEach((k, s) => {
+      const y0 = mh + s * sh, t0 = y0 + 18, b0 = y0 + sh - 5;
+      g.strokeStyle = css.line; g.lineWidth = 1; line(0, y0 + 0.5, W, y0 + 0.5);
+      let mn, mx, marks = [], name;
+      if (k === 'rsi') { mn = 10; mx = 90; marks = [30, 50, 70]; name = `RSI 14   ${I.rsi[ci] == null ? '—' : I.rsi[ci].toFixed(1)}`; }
+      else if (k === 'dd') { mx = 0; mn = -5; for (let i = from; i <= to; i++) mn = Math.min(mn, I.dd[i]); marks = [0, Math.round(mn / 2 / 5) * 5, Math.round(mn / 5) * 5]; name = `고점 대비   ${pct(I.dd[ci])}`; }
+      else { mx = 1e-9; for (let i = from; i <= to; i++) for (const a of [I.macd.line, I.macd.signal, I.macd.hist]) if (a[i] != null) mx = Math.max(mx, Math.abs(a[i])); mn = -mx; marks = [0]; const v = I.macd.line[ci], q = I.macd.signal[ci]; name = `MACD 12·26·9   ${v == null ? '—' : comma(Math.round(v))}   시그널 ${q == null ? '—' : comma(Math.round(q))}`; }
+      const yy = (v) => b0 - (v - mn) / (mx - mn) * (b0 - t0);
+      if (k === 'rsi') { g.fillStyle = css.grid; g.fillRect(0, yy(70), pw, yy(30) - yy(70)); }
+      g.strokeStyle = css.line; g.fillStyle = css.mut; g.textAlign = 'left';
+      let py = -99;
+      for (const v of [...new Set(marks)]) { g.setLineDash([2, 3]); line(0, Math.round(yy(v)) + 0.5, pw, Math.round(yy(v)) + 0.5); g.setLineDash([]); if (Math.abs(yy(v) - py) > 12) { g.fillText(k === 'dd' ? v + '%' : String(v), pw + 6, yy(v)); py = yy(v); } }
+      clip(y0, sh);
+      if (k === 'rsi') { g.strokeStyle = css.ma50; g.lineWidth = 1.5; path(I.rsi, yy); }
+      if (k === 'dd') { g.beginPath(); g.moveTo(x(from), yy(0)); for (let i = from; i <= to; i++) g.lineTo(x(i), yy(I.dd[i])); g.lineTo(x(to), yy(0)); g.fillStyle = css.dn; g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1; g.strokeStyle = css.dn; g.lineWidth = 1.3; path(I.dd, yy); }
+      if (k === 'macd') {
+        g.globalAlpha = 0.5;
+        for (let i = from; i <= to; i++) { const v = I.macd.hist[i]; if (v == null) continue; g.fillStyle = v >= 0 ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.abs(yy(v) - yy(0))); }
+        g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = css.fg; path(I.macd.line, yy); g.strokeStyle = css.sig; path(I.macd.signal, yy);
+      }
+      g.restore();
+      const w = g.measureText(name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(6, y0 + 3, w + 8, 15); g.globalAlpha = 1;
+      g.fillStyle = css.mut; g.textAlign = 'left'; g.fillText(name, 10, y0 + 11);
+    });
+
+    // 십자선
+    if (cross) {
+      const px = Math.round(x(cross.i)) + 0.5; g.strokeStyle = css.mut; g.lineWidth = 1; g.setLineDash([3, 3]);
+      line(px, 0, px, H - L.time);
+      if (cross.y < mh) { line(0, cross.y, pw, cross.y); }
+      g.setLineDash([]);
+      const box = (t, bx, by, w) => { g.fillStyle = css.fg; g.fillRect(bx, by - 9, w, 18); g.fillStyle = css.bg; g.fillText(t, bx + 5, by); };
+      g.textAlign = 'left';
+      if (cross.y < mh) box(comma(Math.round(Y.p(cross.y))), pw + 1, cross.y, L.axis);
+      const t = day(B.t[cross.i]), w = g.measureText(t).width + 10; box(t, Math.max(0, Math.min(pw - w, px - w / 2)), H - L.time / 2, w);
+    }
+    legend();
+    $('#home').hidden = Math.abs(view.off) < 0.5 && Math.abs(view.bw / view.home - 1) < 0.02;
+  };
+
+  // ---------- 조작 ----------
+  const pts = new Map();
+  let hold = 0, pinch = null, moved = false;
+  const at = (e) => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+  const handle = (p, touch) => {
+    if (!(S.on.fib && I && I.fib && Y)) return null;
+    const d = (q) => Math.hypot(x(q.i) - p.x, Y.y(q.p) - p.y), q = d(I.fib.a) < d(I.fib.b) ? I.fib.a : I.fib.b;
+    return d(q) < (touch ? 22 : 12) ? q : null;
+  };
+  const setCross = (p) => { cross = {i: iAt(p.x), y: Math.max(1, Math.min(H - L.time, p.y))}; draw(); };
+  const moveFib = (p) => {
+    let best = null, bd = 30;
+    for (const q of I.z) { const d = Math.hypot(x(q.i) - p.x, Y.y(q.p) - p.y); if (d < bd) { bd = d; best = {i: q.i, p: q.p, top: q.top}; } }
+    if (!best) { const i = iAt(p.x), top = Math.abs(Y.y(B.h[i]) - p.y) < Math.abs(Y.y(B.l[i]) - p.y); best = {i, top, p: top ? B.h[i] : B.l[i]}; }
+    const other = I.fib[drag.k === 'a' ? 'b' : 'a'];
+    if (best.p === other.p) return;
+    I.fib = {...I.fib, [drag.k]: best, manual: true}; drag.h = best; draw(); summary();
+  };
+  cv.addEventListener('pointerdown', (e) => {
+    if (!B) return;
+    const p = at(e); pts.set(e.pointerId, p); cv.setPointerCapture(e.pointerId); clearTimeout(hold); moved = false;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; return; }
+    if (pts.size > 2) return;
+    const h = handle(p, e.pointerType !== 'mouse');
+    if (h) { cross = null; drag = {k: h === I.fib.a ? 'a' : 'b', h}; draw(); return; }
+    drag = {pan: true, x: p.x, y: p.y, off: view.off, had: !!cross};
+    if (e.pointerType !== 'mouse') hold = setTimeout(() => { if (drag && drag.pan && !moved) { drag = {cross: true}; setCross(p); } }, 320);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!B) return;
+    const p = at(e);
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { cv.style.cursor = handle(p) ? 'grab' : 'crosshair'; if (p.x < L.pw) setCross(p); else if (cross) { cross = null; draw(); } } return; }
+    pts.set(e.pointerId, p);
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = (a.x + b.x) / 2;
+      view.off += (m - pinch.m) / view.bw; zoom(Math.max(0.5, Math.min(2, d / Math.max(10, pinch.d))), m); pinch = {d, m}; return;
+    }
+    if (!drag) return;
+    if (drag.k) { moveFib(p); return; }
+    if (drag.cross) { setCross(p); return; }
+    if (!moved && Math.hypot(p.x - drag.x, p.y - drag.y) > 6) { moved = true; clearTimeout(hold); cross = null; }
+    if (moved) { view.off = drag.off + (p.x - drag.x) / view.bw; clamp(); draw(); }
+  });
+  const up = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    clearTimeout(hold);
+    if (pinch) { if (pts.size < 2) pinch = null; drag = null; const r = [...pts.values()][0]; if (r) { drag = {pan: true, x: r.x, y: r.y, off: view.off}; moved = true; } return; }
+    if (drag && drag.k) {
+      if (I.fib.manual) { manual[fibKey()] = {a: {t: B.t[I.fib.a.i], top: I.fib.a.top}, b: {t: B.t[I.fib.b.i], top: I.fib.b.top}}; save('stock.fib', manual); setFib(); }
+    } else if (drag && drag.pan && !moved && e.type === 'pointerup' && e.pointerType !== 'mouse') cross = null;
+    drag = null; draw();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !pts.size && cross) { cross = null; draw(); } });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => {
+    if (!B) return;
+    e.preventDefault();
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { view.off -= e.deltaX / view.bw; clamp(); draw(); } else zoom(Math.exp(-e.deltaY * 0.0016), Math.min(at(e).x, L.pw));
+  }, {passive: false});
+  const mid = () => L.pw - PAD;
+  cv.addEventListener('keydown', (e) => {
+    const k = {ArrowLeft: () => { view.off += 5; clamp(); draw(); }, ArrowRight: () => { view.off -= 5; clamp(); draw(); }, '+': () => zoom(1.25, mid()), '=': () => zoom(1.25, mid()), '-': () => zoom(0.8, mid())}[e.key];
+    if (k && B) { e.preventDefault(); k(); }
+  });
+  $('#zin').onclick = () => B && zoom(1.35, mid());
+  $('#zout').onclick = () => B && zoom(1 / 1.35, mid());
+  $('#all').onclick = () => { if (B) { view.bw = Math.min(9, (L.pw - PAD) / B.c.length); view.off = 0; clamp(); draw(); } };
+  $('#home').onclick = () => { cross = null; home(); };
+  $('#refib').onclick = () => { delete manual[fibKey()]; save('stock.fib', manual); setFib(); summary(); draw(); };
+
+  // ---------- 전체 화면 ----------
+  const land = matchMedia('(orientation:landscape) and (max-height:500px)');
+  let want = false, shut = false;
+  const applyFull = () => { const on = want || (land.matches && !shut); document.body.classList.toggle('full', on); $('#full').setAttribute('aria-pressed', on); $('#full').setAttribute('aria-label', on ? '전체 화면 닫기' : '전체 화면'); };
+  $('#full').onclick = () => {
+    const on = !document.body.classList.contains('full'); want = on; shut = !on; applyFull();
+    if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { want = false; applyFull(); } });
+  land.addEventListener('change', () => { shut = false; if (!land.matches && !document.fullscreenElement) want = false; applyFull(); });
+
+  // ---------- 지표 창 ----------
+  const press = (b, v) => b.setAttribute('aria-pressed', !!v);
+  const panel = () => {
+    $$('[data-tf]').forEach((b) => { press(b, b.dataset.tf === S.tf); b.disabled = !!D && !D[b.dataset.tf].t.length; });
+    $$('[data-ma]').forEach((b) => { press(b, S.ma[b.dataset.ma]); b.style.setProperty('--c', `var(--ma${b.dataset.ma})`); b.disabled = b.dataset.ma === '5' && S.tf !== 'd'; });
+    $$('[data-on]').forEach((b) => press(b, S.on[b.dataset.on]));
+    $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
+    $$('[data-sub]').forEach((b) => press(b, S.subs.includes(b.dataset.sub)));
+    press($('[data-log]'), S.log[S.tf]);
+  };
+  const changed = (re) => { save('stock.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
+  $$('[data-tf]').forEach((b) => { b.onclick = () => D && setTf(b.dataset.tf); });
+  $$('[data-ma]').forEach((b) => { b.onclick = () => { S.ma[b.dataset.ma] = S.ma[b.dataset.ma] ? 0 : 1; changed(); }; });
+  $$('[data-on]').forEach((b) => { b.onclick = () => { S.on[b.dataset.on] = S.on[b.dataset.on] ? 0 : 1; changed(); }; });
+  $$('[data-zz]').forEach((b) => { b.onclick = () => { S.zz = b.dataset.zz; changed(true); }; });
+  $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; S.subs = S.subs.includes(k) ? S.subs.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
+  $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
+  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; S.subs = []; changed(); };
+  $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
+  const sheet = (on) => { $('#sheet').hidden = !on; $('#ind').setAttribute('aria-expanded', on); };
+  $('#ind').onclick = () => sheet($('#sheet').hidden);
+  $('#done').onclick = () => sheet(false);
+
+  // ---------- 종목 찾기 ----------
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
+  const renderList = () => {
+    const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
+    const by = new Map(list.map((v) => [v[0], v]));
+    const item = (v) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n, c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
+    const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach(item); };
+    if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
+    const isCho = /^[ㄱ-ㅎ]+$/.test(q);
+    const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
+    hit.forEach((r) => item(r.v));
+    if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.'; box.append(p); }
+  };
+  const closeFind = () => { $('#find').classList.remove('open'); $('#q').blur(); };
+  $('#name').onclick = () => { sheet(false); $('#find').classList.add('open'); renderList(); $('#q').focus(); };
+  $('#find-x').onclick = closeFind;
+  $('#q').oninput = renderList;
+  $('#q').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = $('#list .it'); if (b) b.click(); } };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeFind(); sheet(false); if (want) $('#full').click(); } });
+  $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save('stock.fav', fav); head(); };
+
+  // ---------- 시작 ----------
+  new ResizeObserver(() => {
+    const r = $('#stage').getBoundingClientRect(); if (!r.width || !r.height) return;
+    const wasHome = view && $('#home').hidden;
+    W = r.width; H = r.height; cv.width = Math.round(W * devicePixelRatio); cv.height = Math.round(H * devicePixelRatio);
+    if (B) { if (wasHome) home(); else { layout(); clamp(); draw(); } }
+  }).observe($('#stage'));
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { readCss(); draw(); });
+  addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code)) open(c); });
+  readCss(); applyFull(); panel();
+  (async () => {
+    try { const j = await fetchJson('data/list.json'); list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
+    renderList();
+    const h = location.hash.slice(1);
+    open(/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0] || (list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);
+  })();
+})();

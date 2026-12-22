@@ -1,0 +1,103 @@
+/* 지표 계산. 화면과 떨어져 있어 node에서도 시험할 수 있다. 값이 없는 자리는 null. */
+(function (root) {
+  const sma = (c, n) => {
+    const out = new Array(c.length).fill(null);
+    let s = 0;
+    for (let i = 0; i < c.length; i++) { s += c[i]; if (i >= n) s -= c[i - n]; if (i >= n - 1) out[i] = s / n; }
+    return out;
+  };
+  // 첫 값은 n개 평균, 그 뒤는 지수평균. 앞쪽 null은 건너뛴다
+  const ema = (c, n) => {
+    const out = new Array(c.length).fill(null), k = 2 / (n + 1);
+    let s = 0, m = 0, e = null;
+    for (let i = 0; i < c.length; i++) {
+      if (c[i] == null) continue;
+      if (e == null) { s += c[i]; if (++m === n) out[i] = e = s / n; } else out[i] = e = e + k * (c[i] - e);
+    }
+    return out;
+  };
+  const rsi = (c, n = 14) => {
+    const out = new Array(c.length).fill(null);
+    let u = 0, d = 0;
+    for (let i = 1; i < c.length; i++) {
+      const x = c[i] - c[i - 1], up = Math.max(x, 0), dn = Math.max(-x, 0);
+      if (i <= n) { u += up / n; d += dn / n; } else { u = (u * (n - 1) + up) / n; d = (d * (n - 1) + dn) / n; }
+      if (i >= n) out[i] = u + d === 0 ? 50 : 100 * u / (u + d);
+    }
+    return out;
+  };
+  const macd = (c, a = 12, b = 26, s = 9) => {
+    const x = ema(c, a), y = ema(c, b), line = c.map((_, i) => (x[i] == null || y[i] == null ? null : x[i] - y[i]));
+    const signal = ema(line, s);
+    return {line, signal, hist: line.map((v, i) => (v == null || signal[i] == null ? null : v - signal[i]))};
+  };
+  const drawdown = (h, c) => { let m = 0; return c.map((v, i) => { m = Math.max(m, h[i]); return (v / m - 1) * 100; }); };
+  const atr = (h, l, c, n = 14) => {
+    const out = [];
+    let a = 0;
+    for (let i = 0; i < c.length; i++) {
+      const tr = i ? Math.max(h[i], c[i - 1]) - Math.min(l[i], c[i - 1]) : h[i] - l[i];
+      a = i < n ? (a * i + tr) / (i + 1) : (a * (n - 1) + tr) / n;
+      out.push(a);
+    }
+    return out;
+  };
+  /* 지그재그: 끝점에서 평소 변동폭(ATR%)의 mult배 이상 되돌리면 꺾인 것으로 확정.
+     파동이 시작된 점을 도로 깨도 꺾인 것으로 본다.
+     마지막 점은 아직 확정되지 않은 끝점(ok:false). */
+  const zigzag = (h, l, c, mult) => {
+    const n = c.length, A = atr(h, l, c), P = [];
+    if (n < 5) return P;
+    // 꺾인 뒤 확정될 때까지 사이의 진짜 끝점
+    const far = (a, s, e, d) => { let k = e; for (let j = e; j >= s; j--) if ((a[j] - a[k]) * d > 0) k = j; return k; };
+    let dir = 0, hi = 0, lo = 0;
+    for (let i = 1; i < n; i++) {
+      const th = Math.min(0.6, Math.max(0.03, mult * A[i] / c[i]));
+      if (dir >= 0 && h[i] > h[hi]) { hi = i; if (dir > 0) continue; }
+      if (dir <= 0 && l[i] < l[lo]) { lo = i; if (dir < 0) continue; }
+      if (dir >= 0 && hi < i && (l[i] < h[hi] * (1 - th) || (P.length && l[i] < P[P.length - 1].p))) { P.push({i: hi, p: h[hi], top: true, ok: true}); dir = -1; lo = far(l, hi + 1, i, -1); }
+      else if (dir <= 0 && lo < i && (h[i] > l[lo] / (1 - th) || (P.length && h[i] > P[P.length - 1].p))) { P.push({i: lo, p: l[lo], top: false, ok: true}); dir = 1; hi = far(h, lo + 1, i, 1); }
+    }
+    if (dir > 0) P.push({i: hi, p: h[hi], top: true, ok: false});
+    if (dir < 0) P.push({i: lo, p: l[lo], top: false, ok: false});
+    return P;
+  };
+  /* 피보나치 자동 기준: 마지막으로 확정된 파동. 그 파동을 다 되돌렸으면 지금 진행 중인 파동. */
+  const autoFib = (Z, last) => {
+    if (Z.length < 2) return null;
+    const n = Z.length, e = Z[n - 1];
+    if (n >= 3) {
+      const a = Z[n - 3], b = Z[n - 2], r = (b.p - last) / (b.p - a.p), worst = (b.p - e.p) / (b.p - a.p);
+      if (r <= 1 && worst <= 1) return {a, b};
+    }
+    return {a: Z[n - 2], b: e};
+  };
+  const LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  /* FVG: 아직 메워지지 않은 구간만. 처음 폭이 ATR의 min배보다 작은 것은 뺀다. */
+  const fvg = (h, l, c, min = 0.3) => {
+    const A = atr(h, l, c);
+    let open = [];
+    for (let i = 2; i < c.length; i++) {
+      for (const g of open) { if (g.up) g.hi = Math.min(g.hi, l[i]); else g.lo = Math.max(g.lo, h[i]); }
+      open = open.filter((g) => g.hi > g.lo);
+      if (l[i] - h[i - 2] > min * A[i]) open.push({i: i - 1, up: true, lo: h[i - 2], hi: l[i]});
+      if (l[i - 2] - h[i] > min * A[i]) open.push({i: i - 1, up: false, lo: h[i], hi: l[i - 2]});
+    }
+    return open;
+  };
+  const nearFvg = (gaps, price, k = 3) => {
+    const mid = (g) => (g.lo + g.hi) / 2, by = (a, b) => Math.abs(mid(a) - price) - Math.abs(mid(b) - price);
+    return [...gaps.filter((g) => mid(g) >= price).sort(by).slice(0, k), ...gaps.filter((g) => mid(g) < price).sort(by).slice(0, k)];
+  };
+  /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담는다. pos(price)=0~1 */
+  const profile = (B, from, to, pos, bins = 28) => {
+    const out = new Array(bins).fill(0);
+    for (let i = from; i <= to; i++) {
+      const a = Math.max(0, Math.min(bins - 1, Math.floor(pos(B.l[i]) * bins))), b = Math.max(a, Math.min(bins - 1, Math.floor(pos(B.h[i]) * bins)));
+      for (let k = a; k <= b; k++) out[k] += B.v[i] / (b - a + 1);
+    }
+    return out;
+  };
+  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, autoFib, LEVELS, fvg, nearFvg, profile};
+  if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
+})(this);
