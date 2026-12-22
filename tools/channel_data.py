@@ -180,6 +180,14 @@ def main() -> int:
         if got:
             got["updated"] = now
             fresh_n += 1
+            # 새로 받은 기록이 더 늦게 시작하면, 그 앞 달은 저장해 둔 값을 이어 붙인다
+            pm, gm = old.get(s["key"], {}).get("monthly"), got["monthly"]
+            if pm:
+                head = [(d, c) for d, c in zip(pm["date"], pm["close"]) if s["start"] <= d < gm["date"][0]]
+                if head:
+                    gm["date"] = [d for d, _ in head] + gm["date"]
+                    gm["close"] = [c for _, c in head] + gm["close"]
+                    log.append(f"{s['key']} 월봉 앞 {len(head)}달은 저장해 둔 값 유지 ({head[0][0]}~)")
             if "weekly" not in got and s["key"] in old and "weekly" in old[s["key"]]:
                 got["weekly"] = old[s["key"]]["weekly"]
                 log.append(f"{s['key']} 주봉 실패 → 이전 값 유지")
