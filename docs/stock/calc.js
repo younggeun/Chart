@@ -62,15 +62,13 @@
     if (dir < 0) P.push({i: lo, p: l[lo], top: false, ok: false});
     return P;
   };
-  /* 피보나치 자동 기준: 마지막으로 확정된 파동. 그 파동을 다 되돌렸으면 지금 진행 중인 파동. */
-  const autoFib = (Z, last) => {
-    if (Z.length < 2) return null;
-    const n = Z.length, e = Z[n - 1];
-    if (n >= 3) {
-      const a = Z[n - 3], b = Z[n - 2], r = (b.p - last) / (b.p - a.p), worst = (b.p - e.p) / (b.p - a.p);
-      if (r <= 1 && worst <= 1) return {a, b};
-    }
-    return {a: Z[n - 2], b: e};
+  /* 피보나치 자동 기준: from~to 봉의 최고점과 최저점. 먼저 나온 쪽이 a(100%), 나중이 b(0%). */
+  const rangeFib = (h, l, from, to) => {
+    let x = from, n = from;
+    for (let i = from; i <= to; i++) { if (h[i] >= h[x]) x = i; if (l[i] <= l[n]) n = i; }
+    if (x === n) return null;
+    const top = {i: x, p: h[x], top: true}, low = {i: n, p: l[n], top: false};
+    return x < n ? {a: top, b: low} : {a: low, b: top};
   };
   const LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   /* FVG: 아직 메워지지 않은 구간만. 처음 폭이 ATR의 min배보다 작은 것은 뺀다. */
@@ -106,6 +104,6 @@
     while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
     return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
-  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, autoFib, LEVELS, fvg, nearFvg, profile};
+  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);

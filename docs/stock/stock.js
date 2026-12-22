@@ -51,11 +51,20 @@
     for (const n of MAS) I.ma[n] = C.sma(c, n);
     setFib();
   };
+  // 손으로 옮기지 않았으면 화면에 보이는 구간의 최고·최저에 맞춘다
+  const fitFib = () => {
+    if (!view || !L || (I.fib && I.fib.manual) || (drag && drag.k)) return false;
+    const old = I.fib, from = Math.max(0, Math.ceil(iRaw(0))), to = Math.min(B.c.length - 1, Math.floor(iRaw(L.pw)));
+    const f = to - from >= 4 ? C.rangeFib(B.h, B.l, from, to) : null;
+    if (f) I.fib = f;
+    return !!f && !(old && old.a.i === f.a.i && old.b.i === f.b.i);
+  };
   const fibKey = () => D.code + ':' + S.tf;
   const setFib = () => {
     const m = manual[fibKey()], at = (q) => { const i = B.t.indexOf(q.t); return i < 0 ? null : {i, top: q.top, p: q.top ? B.h[i] : B.l[i]}; };
     const a = m && at(m.a), b = m && at(m.b);
-    I.fib = a && b && a.p !== b.p ? {a, b, manual: true} : C.autoFib(I.z, B.c[B.c.length - 1]);
+    I.fib = a && b && a.p !== b.p ? {a, b, manual: true} : null;
+    fitFib();
     $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib);
   };
   const setTf = async (tf) => {
@@ -119,9 +128,10 @@
   };
   const PAD = 48;  // 오른쪽 빈 칸: 피보나치 % 글자 자리
   const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
-  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0}; view.home = view.bw; draw(); };
+  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0}; view.home = view.bw; fitFib(); draw(); };
   const x = (i) => L.pw - PAD - (B.c.length - 1 - i - view.off) * view.bw - view.bw / 2;
-  const iAt = (px) => Math.max(0, Math.min(B.c.length - 1, Math.round((px - L.pw + PAD + view.bw / 2) / view.bw + B.c.length - 1 - view.off)));
+  const iRaw = (px) => (px - L.pw + PAD + view.bw / 2) / view.bw + B.c.length - 1 - view.off;
+  const iAt = (px) => Math.max(0, Math.min(B.c.length - 1, Math.round(iRaw(px))));
   const clamp = () => {
     view.bw = Math.max(minBw(), Math.min(40, view.bw));
     const show = (L.pw - PAD) / view.bw;
@@ -135,6 +145,7 @@
   let Y = null;
   const paint = () => {
     layout();
+    if (fitFib()) summary();
     const {pw, mh, sh} = L, N = B.c.length, log = !!S.log[S.tf];
     g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     g.fillStyle = css.bg; g.fillRect(0, 0, W, H);

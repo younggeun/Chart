@@ -10,7 +10,7 @@ if(fs.existsSync(dir+code+'.h1.json.gz'))d.h1=JSON.parse(z.gunzipSync(fs.readFil
  for(let j=1;j<Z.length-1;j++){const t=Z[j].top,a=t?b.h:b.l,o=t?b.l:b.h,g=t?1:-1;for(let i=Z[j-1].i+1;i<Z[j+1].i;i++)if((a[i]-Z[j].p)*g>0){let out=i>Z[j].i;for(let m=Z[j].i+1;m<i;m++)if((o[m]-o[i])*g<0)out=false;ck(k+' zz ext '+b.t[i],out)}}
  // FVG: 남은 구간을 이후 봉이 안 건드렸는지
  const G=C.fvg(b.h,b.l,b.c);ck(k+' fvg',G.every(q=>{for(let i=q.i+2;i<n;i++)if(b.l[i]<q.hi&&b.h[i]>q.lo&&(q.up?b.l[i]<q.hi:b.h[i]>q.lo))return false;return true}));
- const F=C.autoFib(Z,b.c[n-1]);const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
+ const F=C.rangeFib(b.h,b.l,Math.max(0,n-105),n-1);if(F){const H=Math.max(...b.h.slice(-105)),W=Math.min(...b.l.slice(-105));ck(k+' 피보',F.a.i<F.b.i&&Math.max(F.a.p,F.b.p)===H&&Math.min(F.a.p,F.b.p)===W)}const r=C.rsi(b.c);ck(k+' rsi',r.every(v=>v==null||(v>=0&&v<=100)));
  const h=C.macd(b.c);ck(k+' macd',n<40||near(h.hist[n-1],h.line[n-1]-h.signal[n-1]));
  for(const fr of [0,Math.max(0,n-60),n-1]){const vp=C.profile(b,fr,n-1);if(!vp)continue;const T=b.v.slice(fr).reduce((a,v)=>a+v,0),S=vp.v.reduce((a,v)=>a+v,0),I=vp.v.slice(vp.l,vp.h+1).reduce((a,v)=>a+v,0);
  ck(k+' vp합',Math.abs(S/T-1)<1e-6);ck(k+' va70 '+I/T,I/T>=.6999&&(I-Math.min(vp.v[vp.l],vp.v[vp.h]))/T<.75);ck(k+' vp순서',vp.val<vp.poc&&vp.poc<vp.vah);if(0)console.log(k,'최근60봉',[vp.val,vp.poc,vp.vah].map(Math.round))}
