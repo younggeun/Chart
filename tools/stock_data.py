@@ -1,6 +1,7 @@
 """종목 차트 페이지(docs/stock/)용 데이터: 국내 주식과 ETF의 1시간·4시간·일·주·월봉.
 
 python -m tools.stock_data                      전 종목 → docs/stock/data/
+python -m tools.stock_data --index              코스피200 + 코스닥150
 python -m tools.stock_data --only 000660,005930
 
 일봉은 네이버(수정주가), 넥스트레이드 이후의 고가·저가·종가는 야후의 정규장 값.
@@ -11,6 +12,7 @@ python -m tools.stock_data --only 000660,005930
 from __future__ import annotations
 
 import argparse
+import collections
 import concurrent.futures as cf
 import datetime as dt
 import gzip
@@ -58,6 +60,19 @@ def universe() -> list[dict]:
                     for x in rows if x.get("stockEndType") in ("stock", "etf")]
             if len(rows) < 100:
                 break
+    return out
+
+
+def index_codes() -> set[str]:
+    """코스피200과 코스닥150 종목. 두 지수를 그대로 담는 ETF(KODEX 200, KODEX 코스닥150)의 구성 종목에서 얻는다."""
+    out = set()
+    for etf, least in (("069500", 190), ("229200", 140)):
+        rows = get(f"https://stock.naver.com/api/domestic/detail/{etf}/ETFComponent", startIdx=0, pageSize=300).json()
+        got = {x["componentItemCode"] for x in rows if x.get("componentItemCode")}
+        print(f"구성 종목 {etf} {len(got)}")
+        if len(got) < least:
+            raise RuntimeError(f"{etf} 구성 종목이 {len(got)}개뿐")
+        out |= got
     return out
 
 
@@ -274,11 +289,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="docs/stock/data")
     ap.add_argument("--only", default="")
+    ap.add_argument("--index", action="store_true", help="코스피200과 코스닥150만")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     u = universe()
     want = set(filter(None, a.only.split(",")))
+    if a.index:
+        want |= index_codes()
     todo = [s for s in u if not want or s["code"] in want]
     t0, ok, notes, fails = time.time(), {}, [], []
 
@@ -302,7 +320,7 @@ def main() -> None:
     (out / "list.json").write_text(json.dumps(
         {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "items": items}, ensure_ascii=False, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir()) / 1e6
-    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {notes[:6]}  {size:.0f}MB  {time.time() - t0:.0f}초")
+    print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {[n for n in notes if "정규장" not in n[2]][:12]} 정규장 {sorted(collections.Counter(re.sub("[^0-9]", "", n[2]) for n in notes if "정규장" in n[2]).items())}  {size:.0f}MB  {time.time() - t0:.0f}초")
     if len(ok) < len(todo) * 0.9:
         raise SystemExit("90%를 못 받아 멈춤")
 
