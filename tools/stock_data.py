@@ -325,6 +325,11 @@ def main() -> None:
 
     with cf.ThreadPoolExecutor(4) as ex:
         list(ex.map(one, todo))
+    if not want and len(u) > 3000:      # 상장폐지된 종목의 지난 파일은 지운다
+        keep = {s["code"] for s in u}
+        for f in out.glob("*.json.gz"):
+            if f.name.split(".")[0] not in keep:
+                f.unlink()
     # 이번에 실패했어도 지난번 파일이 남아 있으면 목록에 둔다. 시가총액 순서 그대로.
     items = [[s["code"], s["name"], "P" if s["suf"] == "KS" else "Q", 1 if s["type"] == "etf" else 0]
              for s in (todo if a.index else u) if (out / f"{s['code']}.json.gz").exists()]

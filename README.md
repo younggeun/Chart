@@ -6,8 +6,8 @@
 - `docs/overview.js` 여덟 종목 한눈에 비교 (채널 위치와 변화)
 - `docs/runtime.js`, `docs/theme.css` 아티팩트가 주던 기능과 색을 대신하는 부분
 - `docs/data.json` 월봉·주봉 종가. `python -m tools.channel_data`로 갱신 (야후, 네이버)
-- `docs/stock/` 종목 차트 (코스피200·코스닥150). `stock.js` 화면, `calc.js` 지표 계산, `live.js` 맨 위 실시간 줄 (하이퍼리퀴드 공개 API)
-- `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data --index`로 받고 (`--index`를 빼면 전 종목), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
+- `docs/stock/` 종목 차트 (코스피·코스닥 전 종목과 ETF). `stock.js` 화면, `calc.js` 지표 계산, `live.js` 맨 위 실시간 줄 (하이퍼리퀴드 공개 API)
+- `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data`로 받고 (11분쯤, `--index`를 붙이면 코스피200·코스닥150만), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
 - `.github/workflows/data.yml` 평일 두 번 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포
 
 로컬에서 보기: `python3 -m http.server -d docs` 후 http://localhost:8000

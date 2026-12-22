@@ -35,7 +35,7 @@ jobs:
     needs: data
     if: ${{ !cancelled() && needs.data.result != 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45   # 전 종목 받는 데 11분쯤
     permissions:
       contents: read
       pages: write
@@ -56,10 +56,11 @@ jobs:
       - name: 종목 데이터 받기 (화면만 고쳤을 때는 캐시를 그대로 쓴다)
         id: stock
         continue-on-error: true   # 실패해도 지난번 데이터로 배포
+        timeout-minutes: 30
         run: |
-          if [ "${{ github.event_name }}" = push ] && [ -f docs/stock/data/list.json ]; then echo 캐시 사용; exit 0; fi
+          if [ "${{ github.event_name }}" = push ] && grep -q '"scope":""' docs/stock/data/list.json; then echo 캐시 사용; exit 0; fi
           pip install -q "requests>=2.31"
-          python -u -m tools.stock_data --index
+          python -u -m tools.stock_data
           python -u -m tools.check_stock
           echo "fresh=1" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@v4
