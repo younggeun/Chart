@@ -91,7 +91,8 @@ def naver(code: str) -> list[list]:
     j = get(f"https://api.stock.naver.com/chart/domestic/item/{code}/day", startDateTime="198001010000",
             endDateTime=dt.datetime.now(KST).strftime("%Y%m%d2359")).json()
     k = ("openPrice", "highPrice", "lowPrice", "closePrice", "accumulatedTradingVolume")
-    return [[x["localDate"], *[float(x[i] or 0) for i in k]] for x in j if x["closePrice"]]
+    return [[x["localDate"], *[float(x[i] or 0) for i in k]] for x in j
+            if x["closePrice"] and x["localDate"] >= "19900301"]     # 그 앞은 수정주가가 아니다
 
 
 def yahoo_daily(code: str, suf: str, start: str, host: str = "query1") -> list[list]:
@@ -160,30 +161,38 @@ def yahoo_hours(code: str, suf: str, host: str = "query1", **span) -> dict[str, 
     return hours
 
 
-def fill_days(code: str, suf: str, hours: dict[str, list], daily: list[list]) -> None:
-    """야후가 가끔 며칠을 통째로 빼고 준다 → 빠진 날이 든 기간만 다시 받아 채운다."""
-    full = lambda d: any(x[0] < 13 for x in hours.get(d, [])) and any(x[0] >= 13 for x in hours.get(d, []))   # noqa: E731
-    for host in ("query2", "query1", "query2"):
-        lost = [d[0] for d in daily if d[0] >= min(hours) and d[5] > 0 and not full(d[0])]
-        spans: list[list[dt.datetime]] = []
-        for s in lost:
-            d = dt.datetime.strptime(s, "%Y%m%d").replace(tzinfo=KST)
-            if spans and (d - spans[-1][1]).days <= 7:
-                spans[-1][1] = d
-            else:
-                spans.append([d, d])
-        for a, b in spans[-6:]:
-            if (b - a).days < 1 and host != "query2":
-                continue
-            try:
-                got = yahoo_hours(code, suf, host, period1=int(a.timestamp()), period2=int(b.timestamp()) + 86400)
-            except Exception:  # noqa: BLE001
-                continue
-            hours.update({k: v for k, v in got.items() if k in lost})
+def fill_recent(code: str, hours: dict[str, list], daily: list[list]) -> None:
+    """야후가 며칠을 빼고 줄 때가 있다 → 최근 날이면 네이버 1시간봉(7거래일 치만 준다)으로 채운다."""
+    lost = [d[0] for d in daily[-7:] if d[5] > 0 and len(hours.get(d[0], [])) < 4]
+    if not lost:
+        return
+    try:
+        j = get(f"https://api.stock.naver.com/chart/domestic/item/{code}/minute60",
+                startDateTime=lost[0] + "0000", endDateTime=lost[-1] + "2359").json()
+    except Exception:  # noqa: BLE001
+        return
+    got: dict[str, list] = {}
+    for x in j:
+        t = x["localDateTime"]
+        got.setdefault(t[:8], []).append((int(t[8:10]), *[x[k] for k in (
+            "openPrice", "highPrice", "lowPrice", "currentPrice", "accumulatedTradingVolume")]))
+    hours.update({k: v for k, v in got.items() if k in lost})
 
 
-def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], list[list]]:
-    """(1시간봉, 4시간봉). 4시간봉은 9~13시, 13시~장 마감 두 봉.
+def keep_old(one: list[list], daily: list[list], path: Path) -> list[list]:
+    """지난번 파일에만 있는 날을 이어 쓴다. 그날 종가가 일봉과 같을 때만(그 뒤 분할이 있었으면 버린다)."""
+    if not path.exists():
+        return one
+    old = json.loads(gzip.decompress(path.read_bytes()))
+    have, close, days = {x[0][:8] for x in one}, {d[0]: d[4] for d in daily}, {}
+    for x in zip(*(old[k] for k in "tohlcv")):
+        days.setdefault(str(x[0])[:8], []).append([str(x[0]), *x[1:]])
+    add = [x for d, xs in days.items() if d not in have and d in close and abs(xs[-1][4] - close[d]) < 0.02 for x in xs]
+    return sorted(one + add)
+
+
+def intraday(hours: dict[str, list], daily: list[list]) -> list[list]:
+    """1시간봉.
     야후에는 15시 이후가 없어서 그날 일봉의 고가·저가·종가·거래량으로 마저 채운다.
     그래서 1시간봉의 15시 봉은 종가만 정확하고 시가는 직전 봉의 종가다."""
     # 야후는 9시 거래량을 0으로 줄 때가 많다. 그런 날은 남는 거래량을 평소 9시와 15시 이후의 비율로 나눈다.
@@ -195,7 +204,7 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
         if 0 < first <= rest:
             share.append(first / rest)
     share = sorted(share)[len(share) // 2] if share else 0.5
-    one, four = [], []
+    one = []
     for day in daily:
         hs = [x for x in hours.get(day[0]) or [] if 9 <= x[0] < 15]
         am, pm = [x for x in hs if x[0] < 13], [x for x in hs if x[0] >= 13]
@@ -220,17 +229,15 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
             bars[-1][2] = h
         if l < min(b[3] for b in bars):
             bars[-1][3] = l
-        bars = [fix(*b) for b in bars]
-        one += bars
-        four += group(bars, lambda t: t[:8] + ("09" if t[8:] < "13" else "13"))
-    return one, four
+        one += [fix(*b) for b in bars]
+    return one
 
 
 def cols(rows: list[list]) -> dict:
     return {k: [int(r[i]) if k in "tv" else num(r[i]) for r in rows] for i, k in enumerate("tohlcv")}
 
 
-def collect(s: dict) -> tuple[dict, dict, str]:
+def collect(s: dict, out: Path) -> tuple[dict, dict, str]:
     raw = naver(s["code"])
     if not raw:
         raise RuntimeError("일봉 없음")
@@ -257,10 +264,12 @@ def collect(s: dict) -> tuple[dict, dict, str]:
             except RuntimeError as e:
                 if "422" not in str(e) or span == "1mo":
                     raise
-        fill_days(s["code"], s["suf"], hours, daily)
-        h1, h4 = intraday(hours, daily)
+        fill_recent(s["code"], hours, daily)
+        h1 = intraday(hours, daily)
     except Exception as e:  # noqa: BLE001
-        h1, h4, note = [], [], note + f"시간봉 {e}"
+        h1, note = [], note + f"시간봉 {e}"
+    h1 = keep_old(h1, daily, out / f"{s['code']}.h1.json.gz")
+    h4 = group(h1, lambda t: t[:8] + ("09" if t[8:] < "13" else "13"))      # 9~13시, 13시~장 마감
     return {"code": s["code"], "name": s["name"], "market": "코스피" if s["suf"] == "KS" else "코스닥", "type": s["type"],
             "updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
             "h4": cols(h4), "d": cols(daily[-DAYS:]), "w": cols(group(daily, monday)), "m": cols(group(daily, lambda t: t[:6]))}, cols(h1[-HOURS:]), note
@@ -287,7 +296,7 @@ def main() -> None:
 
     def one(s):
         try:
-            d, h1, note = collect(s)
+            d, h1, note = collect(s, out)
             pack(out / f"{s['code']}.json.gz", d)
             if h1["t"]:     # 크기가 커서 따로 두고 1시간봉을 누를 때만 받는다
                 pack(out / f"{s['code']}.h1.json.gz", h1)
