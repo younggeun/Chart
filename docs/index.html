@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>장기 추세 채널</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+.nq{display:flex;flex-direction:column;gap:var(--cds-gap-lg);font-family:var(--font-anthropic-sans);color:var(--color-fg)}
+.nq-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.nq-take{margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
+.nq-take b{color:var(--color-fg);font-variant-numeric:tabular-nums}
+.nq-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--cds-gap-md)}
+.nq-pos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:var(--cds-gap-md)}
+.nq-gauge{min-height:46px;margin:var(--cds-gap-xs) 0}
+.nq-gauge svg{display:block}
+.nq-gauge svg text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);font-family:var(--font-anthropic-sans);font-variant-numeric:tabular-nums}
+.nq-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 var(--cds-gap-sm)}
+.nq-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);min-width:0}
+.nq-lab{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.nq-big{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums;margin:var(--cds-gap-xs) 0}
+.nq-z{font-size:var(--cds-font-size-body);color:var(--color-fg-muted)}
+.nq-sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
+.nq-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--cds-gap-sm)}
+.nq-head h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0}
+.nq-btns{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs)}
+.nq-range{font:inherit;font-size:var(--cds-font-size-caption);padding:4px 10px;border-radius:999px;border:1px solid var(--color-border-line);background:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.nq-range[aria-pressed="true"]{background:var(--color-fg);color:var(--color-bg)}
+.nq-syms{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs)}
+.nq-range:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.nq-legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);margin:var(--cds-gap-sm) 0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.nq-sw{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.nq-tog{font:inherit;font-size:var(--cds-font-size-caption);padding:4px 10px;border-radius:999px;border:1px solid var(--color-border-line);background:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.nq-tog[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.nq-tog:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.nq-chart{min-height:320px;position:relative}
+.nq-plot{position:relative}
+.nq-plot svg{display:block;touch-action:pan-y;cursor:grab}
+.nq-plot svg text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);font-family:var(--font-anthropic-sans)}
+.nq-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:8px 10px;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;min-width:150px;z-index:2}
+.nq-tip .h{display:flex;flex-wrap:wrap;gap:2px 12px;margin-bottom:4px;color:var(--cds-text-secondary)}
+.nq-tip .h b{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.nq-tip table{border-collapse:collapse;width:100%}
+.nq-tip th{font-weight:400;color:var(--cds-text-secondary);text-align:right;padding:1px 0 1px 12px;white-space:nowrap}
+.nq-tip th:first-child{text-align:left;padding-left:0}
+.nq-tip td{text-align:right;color:var(--color-fg);padding:1px 0 1px 12px;white-space:nowrap}
+.nq-tip .mid td,.nq-tip .pos td{font-weight:var(--cds-font-weight-medium)}
+.nq-tip .pos th,.nq-tip .pos td{border-top:1px solid var(--cds-border);padding-top:4px}
+.nq-tip.below{position:static;box-shadow:none;margin-top:var(--cds-gap-sm)}
+.nq-msg{padding:var(--cds-pad-lg);color:var(--color-fg-muted)}
+.nq-hint{margin:var(--cds-gap-sm) 0 0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.nq details{font-size:var(--cds-font-size-body);color:var(--color-fg-muted)}
+.nq details p{margin:var(--cds-gap-xs) 0}
+</style>
+<script src="vendor/d3-7.9.0.min.js"></script>
+<script src="runtime.js"></script>
+</head>
+<body>
+<main>
+<div class="nq">
+  <h1 class="nq-title" id="top">장기 추세 채널</h1>
+  <div class="nq-syms" id="symbols" role="group" aria-label="종목">
+    <button class="nq-range nq-sym" data-sym="NASDAQ:IXIC" aria-pressed="true">나스닥</button>
+    <button class="nq-range nq-sym" data-sym="AMEX:SPY" aria-pressed="false">SPY</button>
+    <button class="nq-range nq-sym" data-sym="NASDAQ:SOXX" aria-pressed="false">SOXX</button>
+    <button class="nq-range nq-sym" data-sym="KRX:KOSPI" aria-pressed="false">코스피</button>
+    <button class="nq-range nq-sym" data-sym="KRX:KOSDAQ" aria-pressed="false">코스닥</button>
+  </div>
+  <p class="nq-take" id="takeaway"><span data-draw="name">—</span> 지금 값은 <span data-draw="from">—</span>부터의 전체 추세보다 <b data-draw="abs71" data-source="now" data-field="dev71abs" data-row="0">—</b> <span data-draw="dir71">—</span>, 2011년부터의 추세보다 <b data-draw="abs11" data-source="now" data-field="dev11abs" data-row="0">—</b> <span data-draw="dir11">—</span>에 있어요.</p>
+
+  <div class="nq-kpis">
+    <div class="nq-card" id="kpi-close" data-embeddable>
+      <div class="nq-lab" data-draw="name2">—</div>
+      <div class="nq-big dash-skeleton" data-draw="close" data-source="now" data-field="close" data-row="0">—</div>
+      <div class="nq-sub"><span data-draw="asof">—</span> 월봉 종가, 이번 달은 진행 중</div>
+    </div>
+    <div class="nq-card" id="kpi-dd" data-embeddable>
+      <div class="nq-lab">전고점 대비</div>
+      <div class="nq-big"><span data-draw="dd" data-source="now" data-field="dd" data-row="0">—</span></div>
+      <div class="nq-sub">전고점 <span data-draw="peak" data-source="now" data-field="peak" data-row="0">—</span> (<span data-draw="peakdate">—</span>), 월봉 종가 기준</div>
+    </div>
+  </div>
+
+  <section class="nq-card" id="channel-chart" data-embeddable>
+    <div class="nq-head">
+      <h2>월봉 종가와 추세 채널 (로그 눈금)</h2>
+      <div class="nq-btns" role="group" aria-label="기간">
+        <button class="nq-range" data-range="all" aria-pressed="true">전체</button>
+        <button class="nq-range" data-range="2000" aria-pressed="false">2000~</button>
+        <button class="nq-range" data-range="2011" aria-pressed="false">2011~</button>
+        <button class="nq-range" data-range="5y" aria-pressed="false">최근 5년</button>
+        <button class="nq-range" data-range="3y" aria-pressed="false">최근 3년</button>
+      </div>
+    </div>
+    <div class="nq-legend" role="group" aria-label="표시할 선">
+      <button class="nq-tog" data-series="close" aria-pressed="true"><i class="nq-sw nq-sw-close"></i>종가</button>
+      <button class="nq-tog" data-series="t71" aria-pressed="true"><i class="nq-sw nq-sw-71"></i>전체 채널</button>
+      <button class="nq-tog" data-series="t11" aria-pressed="true"><i class="nq-sw nq-sw-11"></i>2011~ 채널</button>
+      <button class="nq-tog" data-series="tw" aria-pressed="true"><i class="nq-sw nq-sw-w"></i>주봉 3년 채널</button>
+    </div>
+    <div class="nq-chart dash-skeleton" data-draw="chart" data-source="ixic fit weekly wfit"></div>
+    <p class="nq-hint">누르거나 문지르면 그 달의 값이 보여요. 두 손가락이나 마우스 휠로 확대하고, 확대한 뒤 옆으로 끌어 옮겨요. 오른쪽 음영은 예상 구간이에요.</p>
+  </section>
+
+  <div class="nq-pos">
+    <div class="nq-card" id="kpi-71" data-embeddable>
+      <div class="nq-row"><div class="nq-lab">전체 기간 추세 대비</div><div><b data-draw="dev71" data-source="now" data-field="dev71" data-row="0">—</b> <span class="nq-z" data-draw="z71" data-source="now" data-field="z71" data-row="0">—</span></div></div>
+      <div class="nq-gauge" data-draw="g71" data-source="now"></div>
+      <div class="nq-sub"><span data-draw="from2">—</span>부터, 추세 기울기 연 <span data-draw="cagr71" data-source="now" data-field="cagr71" data-row="0">—</span>%</div>
+    </div>
+    <div class="nq-card" id="kpi-11" data-embeddable>
+      <div class="nq-row"><div class="nq-lab">2011~ 추세 대비</div><div><b data-draw="dev11" data-source="now" data-field="dev11" data-row="0">—</b> <span class="nq-z" data-draw="z11" data-source="now" data-field="z11" data-row="0">—</span></div></div>
+      <div class="nq-gauge" data-draw="g11" data-source="now"></div>
+      <div class="nq-sub">추세 기울기 연 <span data-draw="cagr11" data-source="now" data-field="cagr11" data-row="0">—</span>%</div>
+    </div>
+    <div class="nq-card" id="kpi-w" data-embeddable>
+      <div class="nq-row"><div class="nq-lab">주봉 3년 추세 대비</div><div><b data-draw="devw" data-source="wnow" data-field="devw" data-row="0">—</b> <span class="nq-z" data-draw="zw" data-source="wnow" data-field="zw" data-row="0">—</span></div></div>
+      <div class="nq-gauge" data-draw="gw" data-source="wnow"></div>
+      <div class="nq-sub"><span data-draw="wfrom">—</span>부터, 추세 기울기 연 <span data-draw="cagrw" data-source="wnow" data-field="cagrw" data-row="0">—</span>%</div>
+    </div>
+  </div>
+
+  <details id="method">
+    <summary>계산 방법</summary>
+    <p>월말 종가의 로그값에 최소제곱 직선을 맞춘 추세예요. 전체 채널은 받아 둔 첫 월봉부터, 2011~ 채널은 2011년 1월부터의 월봉으로 계산해요. 위 버튼으로 나스닥 종합지수, SPY, SOXX, 코스피, 코스닥을 골라요.</p>
+    <p>띠는 추세에서 벗어난 정도의 표준편차(σ)로, 진한 띠가 ±1σ, 연한 띠가 ±2σ예요. +1.3σ는 종가가 중간선에서 1σ 폭의 1.3배만큼 위에 있다는 뜻이에요. 월봉과 주봉은 미리 받아 둔 data.json에서 읽고, 이번 달 봉은 진행 중이라 값이 바뀔 수 있어요.</p>
+    <p>주봉 3년 채널은 최근 156주 주봉 종가의 로그값에 같은 방식으로 직선을 맞춘 단기 채널이에요. 연한 굵은 선은 주봉 종가예요. 전고점 대비 하락폭은 월봉 종가를 기준으로, 그 달까지 나온 가장 높은 월봉 종가에서 몇 % 떨어져 있는지예요.</p>
+    <p>차트에서 채운 점은 종가가 +2σ 위로, 빈 점은 −2σ 아래로 벗어난 달이에요. 주봉 3년 채널은 앞으로 1년만 이어 그려요.</p>
+    <p>채널 위치 카드의 눈금 아래 숫자는 지금 시점의 −2σ, −1σ, 중간선, +1σ, +2σ 가격이에요.</p>
+    <p>마지막 봉 뒤 5년은 지금 기울기와 폭을 그대로 이어 그린 예상 채널이에요. 추세선은 과거 기울기를 이어 그린 것이라 앞으로의 움직임을 보장하지 않아요.</p>
+  </details>
+</div>
+<p id="foot"></p>
+</main>
+
+<script>
+dash.loader('ixic', {
+  description: '월봉 열(t, c)을 월별 행(date, close)으로 바꿔요.',
+  fn: ({answer, items}) => {
+    const parse = (x) => { if (typeof x === 'string') { try { return JSON.parse(x); } catch (e) { return null; } } return x; };
+    let a = parse(answer);
+    if (!(a && a.bars) && Array.isArray(items)) {
+      for (const it of items) { const p = parse(it); if (p && p.bars) { a = p; break; } }
+    }
+    if (!(a && a.bars)) throw new Error((a && (a.error || a.message)) || '월봉 데이터가 오지 않았어요');
+    const t = a.bars.t, c = a.bars.c;
+    const rows = t.map((s, i) => ({date: new Date(s * 1000).toISOString().slice(0, 7), close: c[i]}));
+    return {columns: ['date', 'close'], rows, truncated: !!a.has_more};
+  }
+});
+
+dash.loader('weekly', {
+  description: '주봉 열(t, c)을 주별 행(date, close)으로 바꿔요.',
+  fn: ({answer, items}) => {
+    const parse = (x) => { if (typeof x === 'string') { try { return JSON.parse(x); } catch (e) { return null; } } return x; };
+    let a = parse(answer);
+    if (!(a && a.bars) && Array.isArray(items)) {
+      for (const it of items) { const p = parse(it); if (p && p.bars) { a = p; break; } }
+    }
+    if (!(a && a.bars)) throw new Error((a && (a.error || a.message)) || '주봉 데이터가 오지 않았어요');
+    const t = a.bars.t, c = a.bars.c;
+    const rows = t.map((s, i) => ({date: new Date(s * 1000).toISOString().slice(0, 10), close: c[i]}));
+    return {columns: ['date', 'close'], rows};
+  }
+});
+
+dash.calc('wfit', {
+  title: '주봉 3년 채널',
+  description: '최근 156주 주봉 종가 로그값에 맞춘 직선 추세와 ±1σ, ±2σ 범위예요. 앞으로 52주를 이어 그려요.',
+  inputs: ['weekly'],
+  fn: (weekly) => {
+    const rows = weekly.filter((r) => Number(r.close) > 0).map((r) => ({date: r.date, close: Number(r.close)}));
+    const n = rows.length;
+    const mx = (n - 1) / 2, my = rows.reduce((s, r) => s + Math.log(r.close), 0) / n;
+    let sxy = 0, sxx = 0;
+    rows.forEach((r, i) => { sxy += (i - mx) * (Math.log(r.close) - my); sxx += (i - mx) ** 2; });
+    const b = sxy / sxx, a = my - b * mx;
+    const s = Math.sqrt(rows.reduce((t, r, i) => t + (Math.log(r.close) - a - b * i) ** 2, 0) / (n - 2));
+    let d = new Date(rows[n - 1].date + 'T00:00:00Z');
+    for (let k = 0; k < 52; k++) {
+      d = new Date(d.getTime() + 7 * 864e5);
+      rows.push({date: d.toISOString().slice(0, 10), close: null});
+    }
+    return rows.map((r, i) => {
+      const m = a + b * i;
+      return {date: r.date, close: r.close, future: r.close == null, tw: Math.exp(m),
+        tw_h1: Math.exp(m + s), tw_l1: Math.exp(m - s), tw_h2: Math.exp(m + 2 * s), tw_l2: Math.exp(m - 2 * s)};
+    });
+  }
+});
+
+dash.calc('wnow', {
+  title: '이번 주 위치 (주봉 3년)',
+  description: '마지막 주봉 종가가 주봉 3년 추세에서 몇 % 떨어져 있는지, 채널 폭(σ)으로 몇 배인지, 추세 기울기(연율)예요.',
+  inputs: ['wfit'],
+  fn: (wfit) => {
+    const real = wfit.filter((r) => r.close != null);
+    const L = real[real.length - 1], P = real[real.length - 2];
+    const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
+    const price = (x) => (x < 1000 ? r2(x) : Math.round(x));
+    return [{
+      date: L.date, from: real[0].date, close: price(L.close), trendw: price(L.tw),
+      tw_l2: price(L.tw_l2), tw_l1: price(L.tw_l1), tw_h1: price(L.tw_h1), tw_h2: price(L.tw_h2),
+      devw: r1((L.close / L.tw - 1) * 100), zw: r2(Math.log(L.close / L.tw) / Math.log(L.tw_h1 / L.tw)),
+      cagrw: r1((Math.pow(L.tw / P.tw, 52) - 1) * 100)
+    }];
+  }
+});
+
+dash.calc('fit', {
+  title: '추세 채널',
+  description: '월말 종가 로그값에 맞춘 두 직선 추세(전체 기간, 2011년~)와 ±1σ, ±2σ 범위예요.',
+  inputs: ['ixic'],
+  fn: (ixic) => {
+    const rows = ixic.filter((r) => Number(r.close) > 0).map((r) => ({date: r.date, close: Number(r.close)}));
+    const reg = (from) => {
+      const p = [];
+      rows.forEach((r, i) => { if (r.date >= from) p.push([i, Math.log(r.close)]); });
+      const n = p.length;
+      const mx = p.reduce((s, q) => s + q[0], 0) / n, my = p.reduce((s, q) => s + q[1], 0) / n;
+      let sxy = 0, sxx = 0;
+      p.forEach((q) => { sxy += (q[0] - mx) * (q[1] - my); sxx += (q[0] - mx) ** 2; });
+      const b = sxy / sxx, a = my - b * mx;
+      const ss = p.reduce((s, q) => s + (q[1] - a - b * q[0]) ** 2, 0);
+      return {from, a, b, s: Math.sqrt(ss / (n - 2))};
+    };
+    const f71 = reg('1900-01'), f11 = reg('2011-01');
+    const last = rows[rows.length - 1].date;
+    let yy = Number(last.slice(0, 4)), mm = Number(last.slice(5));
+    for (let k = 0; k < 60; k++) {
+      mm += 1; if (mm > 12) { mm = 1; yy += 1; }
+      rows.push({date: yy + '-' + String(mm).padStart(2, '0'), close: null});
+    }
+    let peak = 0;
+    return rows.map((r, i) => {
+      const o = {date: r.date, close: r.close, future: r.close == null};
+      if (r.close != null) { peak = Math.max(peak, r.close); o.peak = peak; o.dd = (r.close / peak - 1) * 100; }
+      for (const [k, f] of [['t71', f71], ['t11', f11]]) {
+        const on = r.date >= f.from, m = f.a + f.b * i;
+        o[k] = on ? Math.exp(m) : null;
+        o[k + '_h1'] = on ? Math.exp(m + f.s) : null;
+        o[k + '_l1'] = on ? Math.exp(m - f.s) : null;
+        o[k + '_h2'] = on ? Math.exp(m + 2 * f.s) : null;
+        o[k + '_l2'] = on ? Math.exp(m - 2 * f.s) : null;
+      }
+      return o;
+    });
+  }
+});
+
+dash.calc('now', {
+  title: '이번 달 위치',
+  description: '마지막 월봉 종가가 두 추세에서 몇 % 떨어져 있는지, 채널 폭(σ)으로 몇 배인지, 추세 기울기(연율), 그때까지의 최고 월봉 종가 대비 하락폭이에요.',
+  inputs: ['fit'],
+  fn: (fit) => {
+    const real = fit.filter((r) => r.close != null);
+    const L = real[real.length - 1], P = real[real.length - 2];
+    const r1 = (x) => Math.round(x * 10) / 10;
+    const dev71 = r1((L.close / L.t71 - 1) * 100), dev11 = r1((L.close / L.t11 - 1) * 100);
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const z = (k) => r2(Math.log(L.close / L[k]) / Math.log(L[k + '_h1'] / L[k]));
+    const price = (x) => (x < 1000 ? r2(x) : Math.round(x));
+    const band = {};
+    for (const k of ['t71', 't11']) for (const e of ['_l2', '_l1', '_h1', '_h2']) band[k + e] = price(L[k + e]);
+    const pk = real.find((r) => r.close === L.peak);
+    return [{
+      ...band, date: L.date, close: price(L.close), dd: r1(L.dd), peak: price(L.peak), peakDate: pk ? pk.date : null,
+      trend71: price(L.t71), dev71, dev71abs: Math.abs(dev71), z71: z('t71'), cagr71: r1((Math.pow(L.t71 / P.t71, 12) - 1) * 100),
+      trend11: price(L.t11), dev11, dev11abs: Math.abs(dev11), z11: z('t11'), cagr11: r1((Math.pow(L.t11 / P.t11, 12) - 1) * 100)
+    }];
+  }
+});
+</script>
+
+<script>
+(() => {
+  const fmt = (v) => d3.format(Math.abs(v) < 1000 && v % 1 ? ',.2f' : ',')(v);
+  const price = (v) => (v < 1000 ? d3.format(',.2f')(v) : d3.format(',')(Math.round(v)));
+  const C = () => [dash.colors[0], dash.colors[1], dash.colors[2], dash.colors[3]];
+  const nowRow = () => { const d = dash.data('now'); return d.status === 'ok' && d.data && d.data[0] ? d.data[0] : null; };
+  const txt = (name, f) => dash.draw(name, (el) => {
+    const r = nowRow();
+    el.textContent = r ? f(r) : '—';
+    if (dash.data('now').status !== 'loading') el.classList.remove('dash-skeleton');
+  });
+  const pm = (v) => { const s = Math.abs(v).toFixed(1); return (s === '0.0' ? '' : v > 0 ? '+' : '-') + s; };
+  const sign = (v) => pm(v) + '%';
+  txt('close', (r) => price(r.close));
+  txt('asof', (r) => r.date.slice(0, 4) + '년 ' + Number(r.date.slice(5)) + '월');
+  txt('dev71', (r) => sign(r.dev71));
+  txt('dev11', (r) => sign(r.dev11));
+  const zf = (v) => pm(v) + 'σ';
+  txt('z71', (r) => zf(r.z71));
+  txt('z11', (r) => zf(r.z11));
+  txt('cagr71', (r) => r.cagr71.toFixed(1));
+  txt('cagr11', (r) => r.cagr11.toFixed(1));
+  txt('abs71', (r) => r.dev71abs.toFixed(1) + '%');
+  txt('abs11', (r) => r.dev11abs.toFixed(1) + '%');
+  txt('dir71', (r) => (r.dev71 >= 0 ? '위' : '아래'));
+  txt('dir11', (r) => (r.dev11 >= 0 ? '위' : '아래'));
+  txt('dd', (r) => sign(r.dd));
+  txt('peak', (r) => price(r.peak));
+  txt('peakdate', (r) => (r.peakDate ? r.peakDate.slice(0, 4) + '년 ' + Number(r.peakDate.slice(5)) + '월' : '—'));
+  const wRow = () => { const d = dash.data('wnow'); return d.status === 'ok' && d.data && d.data[0] ? d.data[0] : null; };
+  const wtxt = (name, f) => dash.draw(name, (el) => { const r = wRow(); el.textContent = r ? f(r) : '—'; });
+  wtxt('devw', (r) => sign(r.devw));
+  wtxt('zw', (r) => zf(r.zw));
+  wtxt('cagrw', (r) => r.cagrw.toFixed(1));
+  wtxt('wfrom', (r) => r.from.slice(0, 4) + '년 ' + Number(r.from.slice(5, 7)) + '월');
+  const gauge = (name, src, k, mid, z, ci) => dash.draw(name, (el) => {
+    const D = dash.data(src), r = D.status === 'ok' && D.data ? D.data[0] : null;
+    if (!r) { el.replaceChildren(); return; }
+    const W = Math.max(200, el.clientWidth || 280), pad = 8, col = dash.colors[ci];
+    const x = d3.scaleLinear().domain([-3, 3]).range([pad, W - pad]).clamp(true);
+    const s = d3.create('svg').attr('width', W).attr('height', 46).attr('viewBox', `0 0 ${W} 46`).attr('role', 'img')
+      .attr('aria-label', `채널에서 ${zf(r[z])} 위치. −2σ ${price(r[k + '_l2'])}, 중간선 ${price(r[mid])}, +2σ ${price(r[k + '_h2'])}`);
+    const bar = (a, b, op) => s.append('rect').attr('x', x(a)).attr('width', x(b) - x(a)).attr('y', 9).attr('height', 12).style('fill', col).attr('fill-opacity', op);
+    s.append('line').attr('x1', x(-3)).attr('x2', x(3)).attr('y1', 15).attr('y2', 15).style('stroke', 'var(--cds-chart-axis)');
+    bar(-2, 2, 0.18); bar(-1, 1, 0.3);
+    s.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', 6).attr('y2', 24).style('stroke', col).attr('stroke-width', 1.5);
+    s.append('circle').attr('cx', x(r[z])).attr('cy', 15).attr('r', 6).style('fill', dash.colors[0]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
+    const room = x(1) - x(0) > 42;
+    for (const [v, f] of [[-2, k + '_l2'], [-1, k + '_l1'], [0, mid], [1, k + '_h1'], [2, k + '_h2']])
+      if (room || v % 2 === 0) s.append('text').attr('x', x(v)).attr('y', 40).attr('text-anchor', 'middle').text(price(r[f]));
+    el.replaceChildren(s.node());
+  });
+  gauge('g71', 'now', 't71', 'trend71', 'z71', 1);
+  gauge('g11', 'now', 't11', 'trend11', 'z11', 2);
+  gauge('gw', 'wnow', 'tw', 'trendw', 'zw', 3);
+  const NAMES = {'NASDAQ:IXIC': '나스닥 종합지수', 'AMEX:SPY': 'SPY', 'NASDAQ:SOXX': 'SOXX', 'KRX:KOSPI': '코스피', 'KRX:KOSDAQ': '코스닥'};
+  const sym = () => (dash.params() || {}).symbol || 'NASDAQ:IXIC';
+  for (const n of ['name', 'name2']) dash.draw(n, (el) => { el.textContent = NAMES[sym()] || sym(); });
+  const firstM = () => { const d = dash.data('fit'); if (d.status !== 'ok' || !d.data || !d.data.length) return null; return d.data[0].date; };
+  for (const n of ['from', 'from2']) dash.draw(n, (el) => { const f = firstM(); el.textContent = f ? f.slice(0, 4) + '년' : '—'; });
+  for (const b of document.querySelectorAll('.nq-sym')) {
+    b.addEventListener('click', () => {
+      if (b.dataset.sym === sym()) return;
+      for (const o of document.querySelectorAll('.nq-sym')) o.setAttribute('aria-pressed', String(o === b));
+      dash.setParams({symbol: b.dataset.sym});
+    });
+  }
+
+  dash.onData(() => {
+    for (const o of document.querySelectorAll('.nq-sym')) o.setAttribute('aria-pressed', String(o.dataset.sym === sym()));
+    const c = C();
+    for (const [cls, col] of [['nq-sw-close', c[0]], ['nq-sw-71', c[1]], ['nq-sw-11', c[2]], ['nq-sw-w', c[3]]])
+      for (const el of document.querySelectorAll('.' + cls)) el.style.background = col;
+    for (const el of document.querySelectorAll('.nq-sw-close')) { el.style.height = '3px'; el.style.verticalAlign = '2px'; }
+  });
+
+  for (const b of document.querySelectorAll('.nq-tog')) {
+    b.addEventListener('click', () => {
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') === 'false'));
+      dash.draw('chart');
+    });
+  }
+  const isOn = (k) => { const b = document.querySelector('.nq-tog[data-series="' + k + '"]'); return !b || b.getAttribute('aria-pressed') !== 'false'; };
+
+  for (const b of document.querySelectorAll('.nq-range:not(.nq-sym)')) {
+    b.addEventListener('click', () => {
+      for (const o of document.querySelectorAll('.nq-range:not(.nq-sym)')) o.setAttribute('aria-pressed', String(o === b));
+      window.__nqPick = b.dataset.range;
+      dash.draw('chart');
+    });
+  }
+
+  const parseM = d3.utcParse('%Y-%m');
+  const yTicks = (lo, hi) => {
+    const out = [];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+      for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); }
+    if (out.length > 11) return out.filter((v) => String(v)[0] === '1');
+    if (out.length < 4) {
+      const more = [];
+      for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+        for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8]) { const v = m * 10 ** e; if (v >= lo && v <= hi) more.push(v); }
+      return more.length > 7 ? more.filter((_, i) => i % 2 === 0) : more;
+    }
+    return out;
+  };
+
+  dash.draw('chart', {
+    mount(el) {
+      const wrap = document.createElement('div');
+      wrap.className = 'nq-plot';
+      el.replaceChildren(wrap);
+      // 세로로 미는 손가락은 페이지 스크롤에 넘기고, 가로·두 손가락만 차트가 받음
+      let p0 = null, vert = null;
+      wrap.addEventListener('touchstart', (e) => { p0 = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; vert = null; }, {capture: true, passive: true});
+      wrap.addEventListener('touchmove', (e) => {
+        if (!p0 || e.touches.length !== 1) return;
+        if (vert == null) vert = Math.abs(e.touches[0].clientY - p0[1]) > Math.abs(e.touches[0].clientX - p0[0]);
+        if (vert) e.stopPropagation();
+      }, {capture: true, passive: true});
+      const svg = d3.select(wrap).append('svg').attr('role', 'img')
+        .attr('aria-label', '고른 종목의 월봉 종가와 전체 기간, 2011년부터, 주봉 3년 로그 추세 채널, 그 아래 전고점 대비 하락폭');
+      const tip = d3.select(wrap).append('div').attr('class', 'nq-tip').attr('hidden', '');
+      const msg = d3.select(wrap).append('div').attr('class', 'nq-msg').attr('hidden', '');
+      return {svg, tip, msg, t: d3.zoomIdentity, zoom: d3.zoom(), render: null, sig: null, dom: null};
+    },
+    update(el, st) {
+      const D = dash.data('fit');
+      if (D.status === 'loading') return;
+      el.classList.remove('dash-skeleton');
+      if (D.status !== 'ok' || !Array.isArray(D.data) || !D.data.length) {
+        st.svg.selectAll('*').remove();
+        st.svg.attr('height', 0);
+        st.tip.attr('hidden', '');
+        st.msg.attr('hidden', null).text(D.status === 'error' ? '차트 데이터를 불러오지 못했어요.' : '데이터를 기다리고 있어요.');
+        return;
+      }
+      st.msg.attr('hidden', '');
+      const c = C();
+      const rows = D.data.map((r) => Object.assign({}, r, {d: parseM(r.date)}));
+      const WD = dash.data('wfit');
+      const parseD = d3.utcParse('%Y-%m-%d');
+      const wrows = WD.status === 'ok' && Array.isArray(WD.data) ? WD.data.map((r) => Object.assign({}, r, {d: parseD(r.date)})) : [];
+      const W = Math.max(280, el.clientWidth || 600), narrow = W < 520;
+      const m = {l: 56, r: 10, t: 10};
+      const mainBot = narrow ? 320 : 440;
+      const ddTop = mainBot + 30, ddBot = ddTop + (narrow ? 100 : 130), H = ddBot + 26;
+      const svg = st.svg.attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+      svg.selectAll('*').remove();
+      const x0 = d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)).range([m.l, W - m.r]);
+      const realRows = rows.filter((r) => r.close != null);
+      const lastReal = realRows[realRows.length - 1].d;
+      const on = {close: isOn('close'), t71: isOn('t71'), t11: isOn('t11'), tw: isOn('tw') && wrows.length > 0};
+      const defs = svg.append('defs');
+      defs.append('clipPath').attr('id', 'nqclip').append('rect')
+        .attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', mainBot - m.t);
+      defs.append('clipPath').attr('id', 'nqclipdd').append('rect')
+        .attr('x', m.l).attr('y', ddTop - 2).attr('width', W - m.l - m.r).attr('height', ddBot - ddTop + 4);
+      const gGrid = svg.append('g');
+      const gPlot = svg.append('g').attr('clip-path', 'url(#nqclip)');
+      const futRect = gPlot.append('rect').attr('y', m.t).attr('height', mainBot - m.t).style('fill', 'var(--cds-chart-muted)').attr('fill-opacity', 0.12);
+      const futLabel = svg.append('text').attr('y', m.t + 14).text('예상');
+      const gX = svg.append('g').attr('transform', `translate(0,${ddBot})`);
+      const gY = svg.append('g').attr('transform', `translate(${m.l},0)`);
+      const gYd = svg.append('g').attr('transform', `translate(${m.l},0)`);
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', mainBot).attr('y2', mainBot).style('stroke', 'var(--cds-chart-axis)');
+      svg.append('text').attr('x', m.l).attr('y', ddTop - 10).text('전고점 대비 하락폭 (월봉 종가)');
+      const bands = [['t71', 2, c[1], 0.10], ['t71', 1, c[1], 0.20], ['t11', 2, c[2], 0.16], ['t11', 1, c[2], 0.30]]
+        .filter(([k]) => on[k])
+        .map(([k, n, col, op]) => ({k, n, p: gPlot.append('path').style('fill', col).attr('fill-opacity', op).attr('stroke', 'none')}));
+      const wbands = [[2, 0.16], [1, 0.32]].filter(() => on.tw)
+        .map(([n, op]) => ({n, p: gPlot.append('path').style('fill', c[3]).attr('fill-opacity', op).attr('stroke', 'none')}));
+      const mids = [['t71', c[1]], ['t11', c[2]]].filter(([k]) => on[k]).map(([k, col]) => ({k, p: gPlot.append('path').attr('fill', 'none').style('stroke', col).attr('stroke-width', 1).attr('stroke-dasharray', '4 3').attr('stroke-opacity', 0.8)}));
+      const wmid = on.tw ? gPlot.append('path').attr('fill', 'none').style('stroke', c[3]).attr('stroke-width', 1.2).attr('stroke-dasharray', '4 3') : null;
+      const closeP = gPlot.append('path').attr('display', on.close ? null : 'none').attr('fill', 'none').style('stroke', c[0]).attr('stroke-width', 1.8).attr('stroke-linejoin', 'round');
+      const wcloseP = on.tw && on.close ? gPlot.append('path').attr('fill', 'none').style('stroke', c[0]).attr('stroke-width', 1).attr('stroke-opacity', 0.55).attr('stroke-linejoin', 'round') : null;
+      const ext = [['t71', c[1]], ['t11', c[2]]].filter(([k]) => on[k]).map(([k, col]) => ({k, col,
+        pts: rows.filter((r) => r.close != null && r[k + '_h2'] != null && (r.close > r[k + '_h2'] || r.close < r[k + '_l2']))}));
+      const gExt = gPlot.append('g');
+      const endDot = gPlot.append('circle').attr('r', 4).attr('display', on.close ? null : 'none').style('fill', c[0]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
+      const gDd = svg.append('g').attr('clip-path', 'url(#nqclipdd)');
+      const ddArea = gDd.append('path').style('fill', 'var(--cds-chart-negative, ' + c[0] + ')').attr('fill-opacity', 0.18).attr('stroke', 'none');
+      const ddLine = gDd.append('path').attr('fill', 'none').style('stroke', 'var(--cds-chart-negative, ' + c[0] + ')').attr('stroke-width', 1.4).attr('stroke-linejoin', 'round');
+      const focus = svg.append('g').attr('display', 'none');
+      const fLine = focus.append('line').style('stroke', 'var(--cds-chart-reference)').attr('stroke-width', 1);
+      const fDot = focus.append('circle').attr('r', 4).style('fill', c[0]).style('stroke', 'var(--color-bg)').attr('stroke-width', 1.5);
+      const fDot2 = focus.append('circle').attr('r', 3.5).style('fill', 'var(--cds-chart-negative, ' + c[0] + ')').style('stroke', 'var(--color-bg)').attr('stroke-width', 1.5);
+      let xz = x0, y = null, yd = null, focusRow = null;
+      const wOf = (r) => { let w = null; for (const q of wrows) if (q.date.slice(0, 7) === r.date && (q.close != null || !w || w.close == null)) w = q; return w; };
+
+      const lastRow = realRows[realRows.length - 1];
+      st.tip.classed('below', narrow).style('left', null).style('top', null);
+      const fillTip = (r) => {
+        const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+        const h = mk('div', 'h');
+        h.append(mk('b', '', r.date.slice(0, 4) + '년 ' + Number(r.date.slice(5)) + '월' + (r.close == null ? ' 예상' : '')));
+        if (r.close != null) { const s = mk('span', '', '종가 '); s.append(mk('b', '', price(r.close))); h.append(s); }
+        if (r.dd != null) h.append(mk('span', '', r.dd >= 0 ? '월봉 신고가' : '전고점 대비 ' + sign(r.dd)));
+        const w = on.tw ? wOf(r) : null, cols = [];
+        const add = (lab, col, q, k) => cols.push({lab, col, v: (e) => q[k + e], z: q.close == null ? null : Math.log(q.close / q[k]) / Math.log(q[k + '_h1'] / q[k])});
+        if (on.t71) add('전체', c[1], r, 't71');
+        if (on.t11 && r.t11 != null) add('2011~', c[2], r, 't11');
+        if (w) add('주봉 3년', c[3], w, 'tw');
+        const out = [h];
+        if (cols.length) {
+          const t = mk('table'), hr = mk('tr'); hr.append(mk('th', '', '채널'));
+          for (const q of cols) { const th = mk('th'), i = mk('i', 'nq-sw'); i.style.background = q.col; th.append(i, q.lab); hr.append(th); }
+          t.append(hr);
+          for (const [lab, e] of [['+2σ', '_h2'], ['+1σ', '_h1'], ['중간선', ''], ['−1σ', '_l1'], ['−2σ', '_l2']]) {
+            const tr = mk('tr', e ? '' : 'mid'); tr.append(mk('th', '', lab));
+            for (const q of cols) tr.append(mk('td', '', price(q.v(e))));
+            t.append(tr);
+          }
+          if (cols.some((q) => q.z != null)) {
+            const tr = mk('tr', 'pos'); tr.append(mk('th', '', '위치'));
+            for (const q of cols) tr.append(mk('td', '', q.z == null ? '—' : zf(q.z)));
+            t.append(tr);
+          }
+          out.push(t);
+        }
+        st.tip.node().replaceChildren(...out);
+        st.tip.attr('hidden', null);
+      };
+      const showTip = (r) => {
+        focusRow = r;
+        const px = r && y ? xz(r.d) : -1;
+        if (px < m.l - 0.5 || px > W - m.r + 0.5) {
+          focus.attr('display', 'none');
+          if (narrow) fillTip(lastRow); else st.tip.attr('hidden', '');
+          return;
+        }
+        focus.attr('display', null);
+        fLine.attr('x1', px).attr('x2', px).attr('y1', m.t).attr('y2', ddBot);
+        fDot.attr('cx', px).attr('cy', r.close != null ? y(r.close) : 0).attr('display', r.close != null && on.close ? null : 'none');
+        fDot2.attr('cx', px).attr('cy', r.dd != null ? yd(r.dd) : 0).attr('display', r.dd != null ? null : 'none');
+        fillTip(r);
+        if (narrow) return;
+        const t = st.tip.node(), tw = t.offsetWidth || 240;
+        t.style.left = (px + 14 + tw > W ? Math.max(0, px - 14 - tw) : px + 14) + 'px';
+        t.style.top = (px + 14 + tw > W ? m.t + 6 : mainBot - t.offsetHeight - 8) + 'px';
+      };
+
+      const render = () => {
+        xz = st.t.rescaleX(x0);
+        const [d0, d1] = xz.domain();
+        const vis = rows.filter((r) => r.d >= d0 && r.d <= d1);
+        const use = vis.length ? vis : rows;
+        let vals = use.flatMap((r) => [on.close ? r.close : null, on.t71 ? r.t71_l2 : null, on.t71 ? r.t71_h2 : null, on.t11 ? r.t11_l2 : null, on.t11 ? r.t11_h2 : null]).filter((v) => v > 0);
+        if (on.tw) vals = vals.concat(wrows.filter((r) => r.d >= d0 && r.d <= d1).flatMap((r) => [r.tw_l2, r.tw_h2]).filter((v) => v > 0));
+        if (!vals.length) vals = use.map((r) => r.close).filter((v) => v > 0);
+        if (!vals.length) vals = use.map((r) => r.t71).filter((v) => v > 0);
+        const lo = d3.min(vals) * 0.97, hi = d3.max(vals) * 1.03;
+        st.dom = [d0, d1];
+        const dotR = Math.max(1.8, Math.min(3.5, 1.2 + (W - m.l - m.r) / use.length));
+        y = d3.scaleLog().domain([lo, hi]).range([mainBot, m.t]);
+        for (const b of bands) {
+          b.p.attr('d', d3.area().defined((r) => r[b.k + '_l' + b.n] != null).x((r) => xz(r.d))
+            .y0((r) => y(r[b.k + '_l' + b.n])).y1((r) => y(r[b.k + '_h' + b.n]))(rows));
+        }
+        for (const b of wbands) b.p.attr('d', d3.area().x((r) => xz(r.d)).y0((r) => y(r['tw_l' + b.n])).y1((r) => y(r['tw_h' + b.n]))(wrows));
+        for (const s of mids) s.p.attr('d', d3.line().defined((r) => r[s.k] != null).x((r) => xz(r.d)).y((r) => y(r[s.k]))(rows));
+        if (wmid) wmid.attr('d', d3.line().x((r) => xz(r.d)).y((r) => y(r.tw))(wrows));
+        gExt.selectAll('circle').data(ext.flatMap((e) => e.pts.map((r) => ({r, e})))).join('circle')
+          .attr('r', dotR).attr('cx', (d) => xz(d.r.d)).attr('cy', (d) => y(d.r.close))
+          .style('fill', (d) => (d.r.close > d.r[d.e.k + '_h2'] ? d.e.col : 'var(--color-bg)'))
+          .style('stroke', (d) => d.e.col).attr('stroke-width', Math.min(1.5, dotR / 2));
+        endDot.attr('cx', xz(lastReal)).attr('cy', y(lastRow.close));
+        closeP.attr('d', d3.line().defined((r) => r.close != null).x((r) => xz(r.d)).y((r) => y(r.close))(rows));
+        if (wcloseP) wcloseP.attr('d', d3.line().defined((r) => r.close != null).x((r) => xz(r.d)).y((r) => y(r.close))(wrows));
+        const fx = Math.max(m.l, xz(lastReal));
+        futRect.attr('x', fx).attr('width', Math.max(0, W - m.r - fx));
+        const lx = xz(lastReal) + 6;
+        futLabel.attr('x', lx).attr('display', lx > m.l && lx < W - m.r - 24 ? null : 'none');
+        const ddVis = (vis.length ? vis : rows).map((r) => r.dd).filter((v) => v != null);
+        const ddMin = Math.min(-5, d3.min(ddVis) || -5);
+        yd = d3.scaleLinear().domain([ddMin * 1.08, 0]).range([ddBot, ddTop]);
+        ddArea.attr('d', d3.area().defined((r) => r.dd != null).x((r) => xz(r.d)).y0(yd(0)).y1((r) => yd(r.dd))(rows));
+        ddLine.attr('d', d3.line().defined((r) => r.dd != null).x((r) => xz(r.d)).y((r) => yd(r.dd))(rows));
+        const yrs = (d1 - d0) / (365.25 * 864e5);
+        const xAxis = d3.axisBottom(xz).ticks(Math.max(2, Math.floor((W - m.l - m.r) / 80)))
+          .tickFormat(yrs > 4 ? d3.utcFormat('%Y') : d3.utcFormat('%y.%m')).tickSizeOuter(0);
+        gX.call(xAxis);
+        const yt = yTicks(lo, hi);
+        gY.call(d3.axisLeft(y).tickValues(yt).tickFormat((v) => fmt(v)).tickSizeOuter(0));
+        const ydt = yd.ticks(3);
+        gYd.call(d3.axisLeft(yd).tickValues(ydt).tickFormat((v) => v + '%').tickSizeOuter(0));
+        for (const g of [gX, gY, gYd]) { g.selectAll('.domain,.tick line').style('stroke', 'var(--cds-chart-axis)'); }
+        gGrid.selectAll('line').data(yt.map((v) => y(v)).concat(ydt.map((v) => yd(v)))).join('line')
+          .attr('x1', m.l).attr('x2', W - m.r).attr('y1', (v) => v).attr('y2', (v) => v)
+          .style('stroke', 'var(--cds-chart-grid)');
+        if (focusRow || narrow) showTip(focusRow);
+      };
+      st.render = render;
+
+      st.zoom.scaleExtent([1, 120])
+        .extent([[m.l, 0], [W - m.r, H]])
+        .translateExtent([[m.l, 0], [W - m.r, H]])
+        .on('zoom', (ev) => { st.t = ev.transform; if (st.render) st.render(); });
+      svg.call(st.zoom).on('dblclick.zoom', null);
+
+      const pick = (ev) => {
+        const [px] = d3.pointer(ev, svg.node());
+        if (px < m.l || px > W - m.r) return;
+        const dt = xz.invert(px);
+        const i = Math.min(rows.length - 1, Math.max(0, d3.bisector((r) => r.d).center(rows, dt)));
+        showTip(rows[i]);
+      };
+      svg.on('pointermove.tip', pick).on('pointerdown.tip', pick)
+        .on('pointerleave.tip', (ev) => { if (ev.pointerType === 'mouse') showTip(null); });
+
+      // 기간 버튼을 누르거나 종목이 바뀌면 고른 기간으로, 폭만 바뀌면 보던 구간 그대로
+      const key = window.__nqPick;
+      window.__nqPick = null;
+      const sig = [rows[0].date, rows.length, rows[0].close].join('|');
+      const end = rows[rows.length - 1].d;
+      let span = st.dom || [rows[0].d, end];
+      if (key || sig !== st.sig) {
+        const b = document.querySelector('.nq-range:not(.nq-sym)[aria-pressed="true"]');
+        const pick = key || (b ? b.dataset.range : 'all');
+        const a = {2000: parseM('2000-01'), 2011: parseM('2011-01'), '5y': d3.utcYear.offset(lastReal, -5), '3y': d3.utcYear.offset(lastReal, -3)}[pick];
+        span = [a && a > rows[0].d ? a : rows[0].d, end];
+      }
+      st.sig = sig;
+      const k = (W - m.r - m.l) / (x0(span[1]) - x0(span[0]));
+      svg.call(st.zoom.transform, d3.zoomIdentity.translate(m.l - k * x0(span[0]), 0).scale(k));
+    }
+  });
+})();
+</script>
+</body>
+</html>

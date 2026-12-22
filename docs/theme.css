@@ -1,0 +1,20 @@
+/* 아티팩트가 주던 색·글자·간격 값. 밝은 화면과 어두운 화면. */
+:root{color-scheme:light dark;
+  --color-fg:#1f1e1d;--color-fg-muted:#66645e;--color-bg:#faf9f5;--color-panel:#fff;--color-border-line:#e3e1d9;
+  --cds-text-secondary:#66645e;--cds-chart-grid:#eeece6;--cds-chart-axis:#cfccc2;--cds-chart-muted:#99968c;--cds-chart-reference:#88857b;
+  --cds-surface-popover:#fff;--cds-border:#dddad0;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.13);
+  --s0:#2a78d6;--s1:#1baf7a;--s2:#eda100;--s3:#8250c4;
+  --font-anthropic-sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  --font-anthropic-serif:var(--font-anthropic-sans);
+  --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:16px;--cds-font-size-title:24px;--cds-font-weight-medium:600;
+  --cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:16px;--cds-pad-lg:14px;--cds-radius:10px}
+@media (prefers-color-scheme:dark){:root{
+  --color-fg:#eceae4;--color-fg-muted:#a5a298;--color-bg:#1a1918;--color-panel:#242321;--color-border-line:#3a3835;
+  --cds-text-secondary:#a5a298;--cds-chart-grid:#302e2b;--cds-chart-axis:#4b4843;--cds-chart-muted:#7d7a72;--cds-chart-reference:#8f8c83;
+  --cds-surface-popover:#2b2a27;--cds-border:#45423d;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.5);
+  --s0:#5a9ff0;--s1:#24b581;--s2:#d99a1c;--s3:#a37be0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font:14px/1.5 var(--font-anthropic-sans);word-break:keep-all;-webkit-text-size-adjust:100%}
+main{max-width:1120px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+#foot{margin:16px 0 0;font-size:12px;color:var(--color-fg-muted)}
