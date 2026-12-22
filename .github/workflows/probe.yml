@@ -1,0 +1,10 @@
+name: probe
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [tools/probe_hl.py] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u tools/probe_hl.py
