@@ -3,7 +3,7 @@
 python -m tools.stock_data                      전 종목 → docs/stock/data/
 python -m tools.stock_data --only 000660,005930
 
-일봉은 네이버(수정주가), 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
+일봉은 네이버(수정주가)에 종가만 야후의 정규장 종가, 1시간봉은 야후, 4시간봉은 그것을 묶어서 만든다. 주봉·월봉은 일봉을 묶고,
 네이버에 없는 앞 기록(3,000일 이전)은 야후 일봉으로 잇는다.
 종목마다 {코드}.json.gz와 1시간봉 {코드}.h1.json.gz, 검색용 목록은 list.json. 파일이 많아 저장소에는 커밋하지 않는다.
 """
@@ -24,6 +24,7 @@ import requests
 UA = {"User-Agent": "Mozilla/5.0 (compatible; trend-channel/1.0)"}
 KST = dt.timezone(dt.timedelta(hours=9))
 DAYS = 1500          # 일봉으로 남길 개수 (주봉은 받은 일봉 전부로 만든다)
+NXT = "20250304"     # 넥스트레이드 시작일
 HOURS = 6000         # 1시간봉으로 남길 개수
 local = threading.local()
 
@@ -77,8 +78,39 @@ def naver(code: str, timeframe: str) -> list[list]:
         d, *x = p.split("|")
         x = [float(i) if i not in ("", "null") else 0.0 for i in x]
         if x[3] > 0:
-            rows.append(fix(d, *x))
+            rows.append([d, *x])
     return rows
+
+
+def yahoo_daily(code: str, suf: str) -> list[list]:
+    """야후 일봉 전체 (날짜, 시가, 고가, 저가, 종가, 거래량)."""
+    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="1d", period1=0,
+            period2=int(time.time())).json()
+    r = j["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    rows = []
+    for i, t in enumerate(r.get("timestamp") or []):
+        x = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
+        if x[3] and x[3] > 0:
+            rows.append([dt.datetime.fromtimestamp(t, KST).strftime("%Y%m%d"), *[v or 0 for v in x]])
+    return rows
+
+
+def regular_close(raw: list[list], yahoo: list[list]) -> list[list]:
+    """네이버 종가는 넥스트레이드가 생긴 뒤로 저녁 8시 마지막 가격이다 → 야후의 정규장 종가로 바꾼다.
+    야후에 없는 날은 정규장 고가·저가 안으로만 맞춘다."""
+    ref = {x[0]: x for x in yahoo}
+    out = []
+    for t, o, h, l, c, v in raw:
+        if t >= NXT and o > 0 and h > 0 and l > 0:
+            y = ref.get(t)
+            k = o / y[1] if y and y[1] > 0 else 0        # 같은 날 시가로 가격 기준(분할)을 맞춘다
+            k = 1.0 if abs(k - 1) < 0.02 else k
+            if y and l * 0.995 <= y[4] * k <= h * 1.005:
+                c = y[4] * k
+            c = min(h, max(l, c))
+        out.append(fix(t, o, h, l, c, v))
+    return out
 
 
 def group(rows: list[list], key) -> list[list]:
@@ -176,18 +208,10 @@ def intraday(hours: dict[str, list], daily: list[list]) -> tuple[list[list], lis
     return one, four
 
 
-def older(code: str, suf: str, daily: list[list]) -> list[list]:
+def older(yahoo: list[list], daily: list[list]) -> list[list]:
     """네이버 첫날보다 앞선 야후 일봉. 겹치는 날의 종가 비율로 가격 기준을 맞춘다."""
-    first = daily[0][0]
-    j = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suf}", interval="1d", period1=0,
-            period2=int(dt.datetime.strptime(first, "%Y%m%d").timestamp()) + 60 * 86400).json()
-    r = j["chart"]["result"][0]
-    q = r["indicators"]["quote"][0]
-    rows = []
-    for i, t in enumerate(r.get("timestamp") or []):
-        x = [q[k][i] for k in ("open", "high", "low", "close", "volume")]
-        if x[3] and x[3] > 0:
-            rows.append(fix(dt.datetime.fromtimestamp(t, KST).strftime("%Y%m%d"), *[v or 0 for v in x]))
+    first, last = daily[0][0], daily[59][0]
+    rows = [fix(*x) for x in yahoo if x[0] <= last]
     base = {d[0]: d[4] for d in daily[:60]}
     ratio = sorted(base[x[0]] / x[4] for x in rows if x[0] in base)
     if len(ratio) < 10:
@@ -204,15 +228,20 @@ def cols(rows: list[list]) -> dict:
 
 
 def collect(s: dict) -> tuple[dict, dict, str]:
-    daily = naver(s["code"], "day")
-    if not daily:
+    raw = naver(s["code"], "day")
+    if not raw:
         raise RuntimeError("일봉 없음")
-    note, full = "", daily
+    note, yahoo = "", []
+    try:
+        yahoo = yahoo_daily(s["code"], s["suf"])
+    except Exception as e:  # noqa: BLE001
+        note = f"야후 일봉 {e} "
+    full = daily = regular_close(raw, yahoo)
     if len(daily) >= 2990:      # 네이버가 주는 최대치 → 그 앞이 더 있을 수 있다
         try:
-            full = older(s["code"], s["suf"], daily) + daily
+            full = older(yahoo, daily) + daily
         except Exception as e:  # noqa: BLE001
-            note = f"앞 기록 {e} "
+            note += f"앞 기록 {e} "
     try:
         hours = yahoo_hours(s["code"], s["suf"])
         fill_days(s["code"], s["suf"], hours, daily)
