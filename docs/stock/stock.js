@@ -1,7 +1,7 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
-  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', live: 1, log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -491,6 +491,12 @@
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { want = false; applyFull(); } });
   land.addEventListener('change', () => { shut = false; if (!land.matches && !document.fullscreenElement) want = false; applyFull(); });
 
+  // ---------- 실시간 줄 ----------
+  const live = Live.start($('#live'), async (code) => {
+    const {d} = await fetchJson(`data/${code}.json.gz`), n = d.t.length - 1;
+    return {t: d.t[n], c: d.c[n]};
+  });
+
   // ---------- 지표 창 ----------
   const press = (b, v) => b.setAttribute('aria-pressed', !!v);
   const panel = () => {
@@ -500,6 +506,7 @@
     $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
     $$('[data-sub]').forEach((b) => press(b, S.subs.includes(b.dataset.sub)));
     press($('[data-log]'), S.log[S.tf]);
+    press($('[data-live]'), S.live); $('[data-live]').textContent = S.live ? '켜짐' : '꺼짐'; live(!!S.live);
   };
   const changed = (re) => { save('stock.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
   $$('[data-tf]').forEach((b) => { b.onclick = () => D && setTf(b.dataset.tf); });
@@ -507,6 +514,7 @@
   $$('[data-on]').forEach((b) => { b.onclick = () => { S.on[b.dataset.on] = S.on[b.dataset.on] ? 0 : 1; changed(); }; });
   $$('[data-zz]').forEach((b) => { b.onclick = () => { S.zz = b.dataset.zz; changed(true); }; });
   $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; S.subs = S.subs.includes(k) ? S.subs.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
+  $('[data-live]').onclick = () => { S.live = S.live ? 0 : 1; changed(); };
   $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
   $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; S.subs = []; changed(); };
   $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
