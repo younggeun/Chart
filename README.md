@@ -9,6 +9,6 @@
 - `docs/stock/` 종목 차트 (코스피·코스닥 전 종목과 ETF). `stock.js` 화면, `calc.js` 지표 계산, `quote.js` 장중 현재가 와 `minute.js` 5분·30분봉 (`worker/quote.js`를 올린 Cloudflare Workers에서, 점검은 `node tools/quote_check.js`)
 - `docs/stock/futures.html` 24시간 선물 차트 (코인, 국내, 지수, 해외, 원자재). 화면과 지표는 종목 차트와 같은 `stock.js`, `futures.js`가 시세를 대고 `hl.js`가 하이퍼리퀴드에서 받음. 검사는 `node tools/futures_check.js`
 - `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data`로 받고 (11분쯤, `--index`를 붙이면 코스피200·코스닥150만), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
-- `.github/workflows/data.yml` 평일 두 번 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포
+- `.github/workflows/data.yml` 평일 국장 마감 뒤(예약이 빠질 때를 대비해 세 번 걸고 한 번만 받음)와 미장 마감 뒤에 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포
 
 로컬에서 보기: `python3 -m http.server -d docs` 후 http://localhost:8000
