@@ -9,7 +9,7 @@
   S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
   let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
   let quote = () => {}, now = null;   // 장중 현재가
-  let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '', wish = '';   // wish: 분봉이 없는 종목이라 잠깐 일봉으로 볼 때, 원래 보던 봉
+  let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';   // wantTf: 마지막으로 고른 봉. 그 봉이 없는 종목에서 일봉을 보여 줘도 다음 종목은 이 봉으로 연다
   const cache = new Map();
   const intra = (tf) => /^[hi]/.test(tf), mins = (tf) => tf[0] === 'i';   // i5·i30 = 5분·30분봉
 
@@ -40,7 +40,7 @@
       if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
       document.title = d.name + ' 차트';
       $('#msg').textContent = '';
-      await setTf(wish || S.tf);
+      await setTf(wantTf || S.tf);
       quote(code);
     } catch (e) {
       if (asked !== code) return;
@@ -86,10 +86,10 @@
       const wait = mins(tf) && !d.i5;
       if (wait) $('#msg').textContent = '분봉을 불러오는 중이에요.';
       const got = Minute.load(d, mins(tf)).catch((e) => { console.warn('분봉', e.message); });
-      if (mins(tf)) await got; else got.then((ok) => { if (ok && D === d && S.tf === tf) reload(); });
+      if (wait) await got; else got.then((ok) => { if (ok && D === d && S.tf === tf) reload(); });
       if (D !== d || wantTf !== tf) return;
       if (wait) $('#msg').textContent = '';
-      if (mins(tf) && !(d.i5 && d.i5.t.length)) { $('#msg').textContent = '이 종목은 지금 분봉을 받을 수 없어요.'; setTimeout(() => { if ($('#msg').textContent.startsWith('이 종목은')) $('#msg').textContent = ''; }, 2500); wish = tf; tf = 'd'; } else wish = '';
+      if (mins(tf) && !(d.i5 && d.i5.t.length)) { $('#msg').textContent = '이 종목은 지금 분봉을 받을 수 없어요.'; setTimeout(() => { if ($('#msg').textContent.startsWith('이 종목은')) $('#msg').textContent = ''; }, 2500); tf = 'd'; }
     }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save('stock.set', S);
@@ -555,7 +555,7 @@
     press($('[data-live]'), S.live); $('[data-live]').textContent = S.live ? '켜짐' : '꺼짐'; live(!!S.live);
   };
   const changed = (re) => { save('stock.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
-  $$('[data-tf]').forEach((b) => { b.onclick = () => { wish = ''; if (D) setTf(b.dataset.tf); }; });
+  $$('[data-tf]').forEach((b) => { b.onclick = () => { if (D) setTf(b.dataset.tf); }; });
   $$('[data-ma]').forEach((b) => { b.onclick = () => { S.ma[b.dataset.ma] = S.ma[b.dataset.ma] ? 0 : 1; changed(); }; });
   $$('[data-on]').forEach((b) => { b.onclick = () => { S.on[b.dataset.on] = S.on[b.dataset.on] ? 0 : 1; changed(); }; });
   $$('[data-zz]').forEach((b) => { b.onclick = () => { S.zz = b.dataset.zz; changed(true); }; });
