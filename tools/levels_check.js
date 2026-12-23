@@ -36,6 +36,8 @@ const doc = (more = {}) => ({version: 1, date: '2026-12-23', generated_at: 'x', 
 {
   const s = (tf, kind, src) => V.style({tf, kind, src});
   same('색', ['resistance', 'stop', 'pivot', 'support'].map((k) => s('D', k).color), ['#E24B4A', '#E24B4A', '#BA7517', '#1D9E75']);
+  ok('4H는 다른 색', new Set(['support', 'resistance'].flatMap((k) => [s('H4', k).color, s('D', k).color])).size === 4 && ['W', 'M'].every((t) => s(t, 'support').color === '#1D9E75' && s(t, 'resistance').color === '#E24B4A'));
+  ok('손절만 꽉 채운 라벨', s('D', 'stop').fill && !s('D', 'resistance').fill && !s('D', 'pivot').fill);
   const h = s('H4', 'support', 'swing'), d = s('D', 'support', 'swing'), w = s('W', 'support', 'swing'), m = s('M', 'support', 'swing');
   ok('D만 실선', d.dash.length === 0 && [h, w, m].every((x) => x.dash.length === 2));
   ok('4H는 가는 점선, W는 긴 파선, M은 굵은 파선', h.width < d.width && h.dash[0] <= 2 && w.dash[0] >= 8 && m.width > w.width && m.dash[0] > h.dash[0]);
@@ -59,8 +61,9 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
 // 6. 같은 가격 묶기, 라벨 밀기
 {
   const a = V.combine(V.parse(doc()).stocks['036710'].lines), r = a.filter((x) => x.price === 8220);
-  ok('같은 가격은 하나로, 모양은 큰 봉', r.length === 1 && r[0].tf === 'W' && r[0].src === 'both' && r[0].label === '저항1 · 주봉 저항1' && a.length === 5);
-  same('순서가 달라도 작은 봉 이름부터', V.combine([L('M', 'support', 5, '월봉 지지1', 'swing'), L('H4', 'support', 5, '4H 지지1', 'both')]).map((x) => [x.tf, x.src, x.label]), [['M', 'both', '4H 지지1 · 월봉 지지1']]);
+  ok('같은 가격은 하나로, 모양은 큰 봉', r.length === 1 && r[0].tf === 'W' && r[0].src === 'both' && r[0].label === '일·주 저항' && a.length === 5);
+  same('순서가 달라도 작은 봉 이름부터', V.combine([L('M', 'support', 5, '월봉 지지1', 'swing'), L('H4', 'support', 5, '4H 지지1', 'both')]).map((x) => [x.tf, x.src, x.label]), [['M', 'both', '4H·월 지지']]);
+  same('짧은 이름', V.combine([L('D', 'pivot', 9, '피벗'), L('D', 'stop', 8, '손절 -5.6%'), L('D', 'stop', 7, '손절 -14.6% · 손절폭 초과'), L('D', 'support', 6, '지지1', 'swing'), L('H4', 'support', 5, '4H 지지1', 'swing'), L('W', 'resistance', 10, '주봉 저항2', 'swing')]).map((x) => x.label).sort(), ['4H 지지', '손절 -14.6% 초과', '손절 -5.6%', '일 지지', '주 저항', '피벗'].sort());
   ok('kind가 다르면 따로', V.combine([L('D', 'pivot', 5, '피벗'), L('D', 'resistance', 5, '저항1', 'swing')]).length === 2);
   const gap = (ys) => ys.every((y, i) => !i || y - ys[i - 1] >= 16 - 1e-9);
   same('안 겹치면 그대로', V.spread([50, 100, 200], 16, 8, 400), [50, 100, 200]);

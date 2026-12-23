@@ -34,15 +34,18 @@
   const pick = (lines, on) => lines.filter((x) => on[x.kind === 'pivot' || x.kind === 'stop' ? 'P' : x.tf]);
   const COLOR = {resistance: '#E24B4A', stop: '#E24B4A', pivot: '#BA7517', support: '#1D9E75'};
   const LOOK = {H4: [1, [2, 3]], D: [1.3, []], W: [1.3, [12, 5]], M: [2.2, [9, 5]]};
-  const style = ({tf, kind, src}) => ({color: COLOR[kind], width: LOOK[tf][0] + (src === 'both' ? 0.9 : 0), dash: LOOK[tf][1]});
-  // 가격과 종류가 같은 선은 하나로: 모양은 큰 봉, 이름은 작은 봉부터
+  const COLOR4 = {resistance: '#E0569B', support: '#1E9BD7'};   // 4시간봉은 일·주·월봉과 색으로도 구분한다
+  const style = ({tf, kind, src}) => ({color: tf === 'H4' ? COLOR4[kind] : COLOR[kind], fill: kind === 'stop', width: LOOK[tf][0] + (src === 'both' ? 0.9 : 0), dash: LOOK[tf][1]});
+  const WORD = {support: '지지', resistance: '저항'}, SHORT = {H4: '4H', D: '일', W: '주', M: '월'};
+  const name = (x, tfs) => (WORD[x.kind] ? tfs.map((t) => SHORT[t]).join('·') + ' ' + WORD[x.kind] : x.label.replace(' · 손절폭 초과', ' 초과'));
+  // 가격과 종류가 같은 선은 하나로: 모양은 큰 봉, 이름은 작은 봉부터. 봉을 덜 가리게 이름을 짧게 (예: 4H·일 저항)
   const combine = (lines) => {
     const by = new Map();
     for (const x of [...lines].sort((a, b) => TF.indexOf(a.tf) - TF.indexOf(b.tf))) {
       const k = x.kind + x.price, o = by.get(k);
-      by.set(k, o ? {...x, src: o.src === 'both' ? 'both' : x.src, label: o.label + ' · ' + x.label} : x);
+      by.set(k, {...x, src: o && o.src === 'both' ? 'both' : x.src, tfs: [...(o ? o.tfs : []), x.tf]});
     }
-    return [...by.values()];
+    return [...by.values()].map(({tfs, ...x}) => ({...x, label: name(x, tfs)}));
   };
   // 라벨 자리: ys(작은 값부터)를 gap 이상 떨어지게 위아래로 고르게 밀고 lo~hi 안에 둔다
   const spread = (ys, gap, lo, hi) => {
