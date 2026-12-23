@@ -36,15 +36,22 @@
     return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   };
   const note = (t) => { $('#msg').textContent = t; setTimeout(() => { if ($('#msg').textContent === t) $('#msg').textContent = ''; }, 2500); };
+  // 종목 데이터 받기. 같은 것을 동시에 두 번 받지 않는다
+  const going = new Map();
+  const grab = (code) => {
+    if (cache.has(code)) return Promise.resolve(cache.get(code));
+    if (!going.has(code)) going.set(code, (F ? F.open(code, wantTf || S.tf) : fetchJson(`data/${code}.json.gz`)).then((d) => { cache.set(code, d); return d; }).finally(() => going.delete(code)));
+    return going.get(code);
+  };
   const open = async (code) => {
     asked = code;
     closeFind();
     $('#msg').textContent = D ? '' : '불러오는 중이에요.';
     const slow = setTimeout(() => { if (F && D && asked === code) $('#msg').textContent = '불러오는 중이에요.'; }, 700);
     try {
-      const d = cache.get(code) || await (F ? F.open(code, wantTf || S.tf) : fetchJson(`data/${code}.json.gz`));
-      clearTimeout(slow); cache.set(code, d);
-      if (cache.size > 12) cache.delete(cache.keys().next().value);
+      const d = await grab(code);
+      clearTimeout(slow);
+      while (cache.size > 12) cache.delete(cache.keys().next().value);
       if (asked !== code) return;
       D = d; now = null;
       recent = [code, ...recent.filter((x) => x !== code)].slice(0, 8); save(KEY + '.recent', recent);
@@ -649,17 +656,69 @@
   $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save(KEY + '.fav', fav); head(); renderList(); };
 
   // ---------- 밀어서 넘기기 ----------
-  // 차트를 밀면 지난 봉을 보므로, 종목은 차트 위쪽(이름·가격·시고저종)을 밀어 넘긴다. 왼쪽으로 밀면 목록의 아래, 오른쪽으로 밀면 위 종목
-  if (LV) for (const box of [$('header'), $('.legend')]) {
+  /* 차트를 밀면 지난 봉을 보므로, 종목은 차트 위쪽(이름·가격·시고저종)이나 맨 아래 봉 버튼 줄을 밀어 넘긴다. 왼쪽으로 밀면 목록의 아래, 오른쪽으로 밀면 위 종목.
+     화면이 손가락을 따라오고, 놓으면 다음 종목이 밀던 쪽으로 이어 들어온다 */
+  {
+    const parts = [$('header'), $('.legend'), $('#stage')], main = $('main'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+    const rest = (ms) => new Promise((ok) => setTimeout(ok, ms)), css3 = (x, o) => ({transform: `translate3d(${x}px,0,0)`, opacity: o});
+    let run = 0, goal = '', moving = [], px = 0, op = 1;   // goal: 넘어가는 중인 종목. 빠르게 여러 번 밀면 여기서 이어 센다
+    const place = (x, o) => { moving.forEach((m) => m.cancel()); moving = []; px = x; op = o; for (const e of parts) Object.assign(e.style, x || o < 1 ? css3(x, o) : {transform: '', opacity: ''}); };
+    const glide = async (x, o, ms, easing) => {
+      const from = css3(px, op); place(x, o); if (calm.matches) return;
+      moving = parts.map((e) => e.animate([from, css3(x, o)], {duration: ms, easing}));
+      await Promise.race([Promise.allSettled(moving.map((m) => m.finished)), rest(ms + 80)]);
+    };
+    const back = () => glide(0, 1, 260, 'cubic-bezier(.2,.8,.2,1)');
+    const order = () => {
+      if (F) return Levels.order(fav, null, list.map((v) => v[0]));
+      const has = new Set(list.map((v) => v[0])); return Levels.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0])).filter((c) => has.has(c));
+    };
+    // 보던 봉까지 미리 받는다. 못 받으면 open이 안내한다
+    const ready = async (code, live) => {
+      const tf = wantTf || S.tf;
+      if (F || mins(tf)) { await rest(180); if (!live()) return; }   // 빠르게 지나치는 종목은 받지 않는다(1분 요청 한도)
+      const d = await grab(code);
+      if (F) await F.load(d, tf);
+      else if (tf === 'h1' && !d.h1) d.h1 = await fetchJson(`data/${code}.h1.json.gz`);
+      else if (mins(tf) && !d.i5) await Minute.load(d, true);
+    };
+    const go = async (to, dir) => {
+      const me = ++run, live = () => me === run, w = main.clientWidth; goal = to;
+      const got = ready(to, live).catch((e) => console.warn('미리 받기', e.message));
+      await glide(-dir * w, 0.2, 150, 'cubic-bezier(.3,.5,.7,1)');
+      const slow = setTimeout(() => { if (live()) main.classList.add('wait'); }, 250);
+      await got; clearTimeout(slow); if (!live()) return;
+      await open(to); if (!live()) return;
+      await Promise.race([new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), rest(120)]);   // 새 차트가 그려진 다음에
+      if (!live()) return;
+      main.classList.remove('wait'); goal = ''; place(dir * w * 0.6, 0.2); back();
+    };
+    // 넘어가는 동안 이름·가격은 옆으로 나가 있으므로, 움직이지 않는 main에서 받아 자리(세로)로 가린다
+    const grip = (e) => !!e.target.closest('#bar') || !e.target.closest('#menu') && e.clientY >= parts[0].getBoundingClientRect().top && e.clientY < parts[2].getBoundingClientRect().top;
     let s = null;
-    box.addEventListener('pointerdown', (e) => { s = e.pointerType === 'mouse' || !e.isPrimary ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp}; });
-    box.addEventListener('pointercancel', () => { s = null; });
-    box.addEventListener('pointerup', (e) => {
-      const q = s; s = null; if (!q || !list.length || !D) return;
-      const dx = e.clientX - q.x; if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(e.clientY - q.y) || e.timeStamp - q.t > 800) return;
-      const has = new Set(list.map((v) => v[0])), to = LV.step(LV.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0])).filter((c) => has.has(c)), asked, dx < 0 ? 1 : -1);
-      if (to) open(to); else note(dx < 0 ? '목록의 마지막 종목이에요.' : '목록의 첫 종목이에요.');
+    main.addEventListener('pointerdown', (e) => { if (e.isPrimary) s = e.pointerType === 'mouse' || !D || !list.length || !grip(e) ? null : {x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]]}; });
+    main.addEventListener('pointermove', (e) => {
+      if (!s || !e.isPrimary) return;
+      const dx = e.clientX - s.x, dy = e.clientY - s.y;
+      if (!s.on) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
+        if (Math.abs(dx) < 8 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+        s.on = true; main.setPointerCapture(e.pointerId); const o = order(); s.to = [-1, 1].map((d) => Levels.step(o, goal || asked, d, !!F));
+        const to = s.to[dx < 0 ? 1 : 0]; if (!F && to) grab(to).catch(() => {});
+      }
+      s.last = [...s.last.filter((q) => e.timeStamp - q[0] < 100), [e.timeStamp, e.clientX]];
+      const w = main.clientWidth, x = s.to[dx < 0 ? 1 : 0] ? dx : dx * 0.25;   // 국내는 양 끝에서 뻑뻑하게, 선물은 끝과 처음이 이어짐
+      if (!goal && !calm.matches) place(x, 1 - 0.5 * Math.min(1, Math.abs(x) / w));
     });
+    const end = (e) => {
+      const q = s; if (!q || !e.isPrimary) return; s = null; if (!q.on) return;
+      const dx = e.clientX - q.x, dir = dx < 0 ? 1 : -1, to = q.to[dir > 0 ? 1 : 0], v = (e.clientX - q.last[0][1]) / Math.max(1, e.timeStamp - q.last[0][0]);
+      const far = Math.abs(dx) > main.clientWidth * 0.3, quick = Math.abs(dx) > 35 && -v * dir > 0.3;   // 멀리 밀었거나 빠르게 튕겼을 때만
+      if (e.type === 'pointerup' && to && (far || quick)) { go(to, dir); return; }
+      if (e.type === 'pointerup' && !to && Math.abs(dx) > 50) note(dir > 0 ? '목록의 마지막 종목이에요.' : '목록의 첫 종목이에요.');
+      if (!goal) back();
+    };
+    main.addEventListener('pointerup', end); main.addEventListener('pointercancel', end);
   }
 
   // ---------- 시작 ----------

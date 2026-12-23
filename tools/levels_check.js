@@ -96,6 +96,7 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('레벨 파일이 없으면 즐겨찾기 다음 시가총액', V.order(['f'], null, ['x', 'f']), ['f', 'x']);
   same('아래·위', [V.step(o, 'p2', 1), V.step(o, 'p2', -1)], ['p1', 'f']);
   same('양 끝에서는 멈춤', [V.step(o, 'f', -1), V.step(o, 'y', 1)], [null, null]);
+  same('이어 돌기(24시간 선물): 끝 다음은 처음, 처음 앞은 끝', [V.step(o, 'y', 1, true), V.step(o, 'f', -1, true), V.step(o, 'p2', 1, true), V.step(['f'], 'f', 1, true)], ['f', 'y', 'p1', null]);
   same('목록에 없는 종목에서는 첫 종목으로', [V.step(o, 'z', 1), V.step(o, 'z', -1), V.step([], 'z', 1)], ['f', 'f', null]);
 }
 // 7. 받기: 페이지당 한 번, 실패해도 던지지 않음
