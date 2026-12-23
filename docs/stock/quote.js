@@ -50,5 +50,10 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); run++; } else ask(); });
     return (c) => { if (c !== code) { code = c; fails = 0; ask(); } };
   };
-  window.Quote = {start, merge, monday, hours};
+  const get = async (q) => {
+    const r = await fetch(`${URL_}?${q}`, {cache: 'no-store', signal: AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  };
+  window.Quote = {start, merge, monday, hours, get};
 })();

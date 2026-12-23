@@ -119,7 +119,7 @@
   const volRatio = (v, t, intra, n = 20) => {
     const past = {};
     return v.map((x, i) => {
-      const q = (past[intra ? t[i] % 100 : 0] ??= []), m = q.length >= n ? q.reduce((a, b) => a + b, 0) / n : 0;
+      const q = (past[intra ? t[i] % intra : 0] ??= []), m = q.length >= n ? q.reduce((a, b) => a + b, 0) / n : 0;
       q.push(x); if (q.length > n) q.shift();
       return m > 0 ? x / m : null;
     });

@@ -1,7 +1,7 @@
 // 장중 현재가 점검: node tools/quote_check.js  (REAL=1이면 네이버에 실제로 물어본다)
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 global.window = {}; global.document = {addEventListener() {}};
-eval(fs.readFileSync(path.join(root, 'docs/stock/quote.js'), 'utf8'));
+for (const f of ['quote', 'minute']) eval(fs.readFileSync(path.join(root, `docs/stock/${f}.js`), 'utf8'));
 const Q = window.Quote; let bad = 0;
 const is = (n, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) bad++; console.log(ok ? '통과' : '틀림', n, ok ? '' : JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
 const col = (r) => Object.fromEntries(['t', 'o', 'h', 'l', 'c', 'v'].map((k, i) => [k, r.map((x) => x[i])])), row = (b, i = b.t.length - 1) => ['t', 'o', 'h', 'l', 'c', 'v'].map((k) => b[k][i]);
@@ -16,6 +16,17 @@ const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 9
   d = data(); Q.merge(d, q({c: 120})); is('고가보다 높은 현재가', row(d.d), [20261223, 101, 120, 99, 120, 7]);
   is('월요일', [20261223, 20261227, 20270101].map(Q.monday), [20261221, 20261221, 20261228]);
   is('시간', ['2026-12-23T08:54+09:00', '2026-12-23T08:55+09:00', '2026-12-23T15:46+09:00', '2026-12-26T10:00+09:00'].map((t) => Q.hours(Date.parse(t))), [false, true, false, false]);
+  const M = window.Minute, bar = (t, c, v = 1) => ({localDateTime: t + '00', openPrice: c, highPrice: c + 1, lowPrice: c - 1, currentPrice: c, accumulatedTradingVolume: v});
+  const sec = (s) => Date.parse(s + '+09:00') / 1000, yh = (rows) => ({chart: {result: [{timestamp: rows.map((r) => sec(r[0])), indicators: {quote: [{open: rows.map((r) => r[1]), high: rows.map((r) => r[2]), low: rows.map((r) => r[3]), close: rows.map((r) => r[4]), volume: rows.map((r) => r[5])}]}}]}});
+  is('네이버: 시간외 버림', M.naver([bar('202612220855', 5), bar('202612220900', 5), bar('202612221530', 6), bar('202612221540', 7)]).map((r) => r[0]), [202612220900, 202612221530]);
+  const yr = M.yahoo(yh([['2020-12-22T09:00', 52, 53, 51, 52, 4], ['2020-12-22T14:55', 52, 53, 50, 51, 5], ['2020-12-22T14:56', 1, 1, 1, 1, 1], ['2020-12-22T14:50', null, null, null, null, null]]), {t: [20201222], o: [104], h: [110], l: [100], c: [103], v: [20]});
+  is('야후: 분할 맞춤과 15시 봉', yr, [[202012220900, 104, 106, 102, 104, 4], [202012221455, 104, 106, 100, 102, 5], [202012221500, 102, 110, 102, 103, 11]]);
+  is('30분 묶기', M.group([[202612221455, 1, 2, 1, 2, 1], [202612221500, 2, 3, 2, 3, 1], [202612221515, 3, 4, 3, 4, 1], [202612221530, 5, 5, 5, 5, 9]], M.half), [[202612221430, 1, 2, 1, 2, 1], [202612221500, 2, 5, 2, 5, 11]]);
+  const h4 = col([[2026122109, 1, 1, 1, 1, 1], [2026122113, 2, 2, 2, 2, 2], [2026122209, 3, 3, 3, 3, 3], [2026122213, 4, 4, 4, 4, 4]]);
+  is('파일에 없는 첫 날', [M.since({h4, updated: '2026-12-22 16:20'}), M.since({h4, updated: '2026-12-22 11:24'})], [20261223, 20261222]);
+  const f = {h4, updated: '2026-12-22 11:24', nv: [[202612220900, 5, 6, 4, 5, 1], [202612221255, 5, 9, 5, 8, 1], [202612221300, 8, 8, 7, 7, 1], [202612230900, 7, 7, 7, 7, 2]]}; M.build(f); M.build(f);
+  is('4시간봉에 이어 붙임', [f.h4.t, f.h4.h, f.h4.v], [[2026122109, 2026122113, 2026122209, 2026122213, 2026122309], [1, 2, 9, 8, 7], [1, 2, 2, 1, 2]]);
+  const tq = {t: 20261223, open: true, at: '09:03', c: 9}; M.tick(f, tq); is('마지막 봉 움직임', f.nv.at(-1), [202612230900, 7, 9, 7, 9, 2]); M.tick(f, {...tq, at: '09:06', c: 8}); is('새 봉', f.nv.at(-1), [202612230905, 8, 8, 8, 8, 0]); is('동시호가', M.tick(f, {...tq, at: '15:25', c: 3}), false);
   const w = (await import('data:text/javascript;base64,' + fs.readFileSync(path.join(root, 'worker/quote.js')).toString('base64'))).default, site = 'https://younggeun.github.io';
   const call = async (u, origin, method = 'GET') => { const r = await w.fetch(new Request('https://x.dev/' + u, {method, headers: origin ? {origin} : {}})); return {s: r.status, a: r.headers.get('access-control-allow-origin'), j: await r.json()}; };
   if (process.env.REAL) {
@@ -26,6 +37,7 @@ const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 9
     await call('?code=005930', site); is('5초 안에는 한 번만', hit, 1);
     is('다른 사이트', (await call('?code=005930', 'https://a.com')).s, 403); is('이상한 코드', (await call('?code=../a')).s, 400); is('POST', (await call('?code=005930', site, 'POST')).s, 405);
     for (let i = 0; i < 70; i++) r = await call('?code=' + String(100000 + i), site); is('분당 한도', [r.s, hit], [429, 60]);
+    const real = Date.now; Date.now = () => real() + 61000; is('분봉 주소', [(await call('?code=005930&min=old&mk=XX', site)).s, (await call('?code=005930&min=now&from=1', site)).s], [400, 400]);
     global.fetch = async () => { throw new Error('x'); };
   }
   console.log('실패', bad); process.exit(bad ? 1 : 0);
