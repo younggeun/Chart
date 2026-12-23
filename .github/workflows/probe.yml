@@ -1,0 +1,23 @@
+name: probe
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [.github/workflows/probe.yml] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: futures-chart }
+      - run: |
+          npm i --no-save --silent playwright-core
+          (python3 -m http.server -d docs 8111 >/dev/null 2>&1 &) ; git log -1 --format='NV %h'
+          node tools/futures_check.js --live | sed 's/^/NV /' &
+          cat > /tmp/t.js <<'J'
+          const {chromium}=require(process.cwd()+'/node_modules/playwright-core');(async()=>{const b=await chromium.launch({channel:'chrome'}),p=await b.newPage({viewport:{width:390,height:760}});p.on('pageerror',e=>console.log('NV ERR',e.message));p.on('console',m=>/warn|error/.test(m.type())&&console.log('NV',m.type(),m.text().slice(0,160)));
+          await p.route('**/futures.js',async r=>{const q=await r.fetch();r.fulfill({response:q,body:(await q.text()).replace('const chart = K.init(','const chart = window.__c = K.init(')})});
+          const g=()=>p.evaluate(()=>{const a=window.__c.getDataList();let n=0;for(let i=1;i<a.length;i++)n+=(a[i].timestamp-a[i-1].timestamp)/6e4-1;return a.length+'개 빠짐 '+n+' 끝 '+new Date(a.at(-1).timestamp+324e5).toISOString().slice(11,16)+' | '+['#nm','#last','#chg','#now'].map(s=>document.querySelector(s).innerText.replace(/\n/g,' ')).join(' ')});
+          const v=h=>p.evaluate(h=>{Object.defineProperty(document,'hidden',{value:h,configurable:true});document.dispatchEvent(new Event('visibilitychange'))},h);
+          await p.goto('http://localhost:8111/stock/futures.html#BTC');await p.waitForTimeout(2500);await p.click('[data-tf=m1]');await p.waitForTimeout(3000);console.log('NV 전',await g());await v(true);await p.waitForTimeout(125000);console.log('NV 숨김 2분 뒤',await g());await v(false);await p.waitForTimeout(5000);console.log('NV 다시',await g());
+          for(const c of ['SKHX','XYZ100','GOLD']){await p.evaluate(c=>{location.hash=c},c);await p.waitForTimeout(3000);console.log('NV',await g())}await b.close()})()
+          J
+          node /tmp/t.js; wait; date -u +'NV %F %T'
