@@ -26,6 +26,8 @@
       const i = at.get(k); if (i == null) continue;
       let f = D.o[i] / rows[0][1]; if (Math.abs(f - 1) < 0.05) f = 1;
       const a = rows.map((x) => [x[0], x[1] * f, x[2] * f, x[3] * f, x[4] * f, x[5]]), o = a[a.length - 1][4], c = D.c[i];
+      const sum = a.reduce((s, x) => s + x[5], 0);
+      if (sum > D.v[i] && k < today) for (const x of a) x[5] = Math.floor(x[5] * D.v[i] / sum);   // 야후 거래량이 하루치보다 많을 때
       if (k < today) {
         const hi = Math.max(...a.map((x) => x[2])), lo = Math.min(...a.map((x) => x[3]));
         a.push([k * 10000 + 1500, o, Math.max(o, c, D.h[i] > hi ? D.h[i] : 0), Math.min(o, c, D.l[i] < lo ? D.l[i] : Infinity), c, Math.max(0, D.v[i] - a.reduce((s, x) => s + x[5], 0))]);
@@ -47,8 +49,8 @@
 
   // 1시간·4시간봉 파일에서 다시 그려야 하는 첫 날. 장중에 받은 파일이면 그날부터
   const since = (d) => {
-    if (!d.h4.t.length) return Infinity;
-    const last = Math.floor((d.h4.t[d.h4.t.length - 1]) / 100), got = +String(d.updated).replace(/\D/g, '');
+    const file = (d.h4file || d.h4).t; if (!file.length) return Infinity;   // 이어 붙인 것 말고 받은 파일 그대로
+    const last = Math.floor(file[file.length - 1] / 100), got = +String(d.updated).replace(/\D/g, '');
     return got >= last * 10000 + 1540 ? last + 1 : last;
   };
   const build = (d) => {

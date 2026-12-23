@@ -35,8 +35,9 @@ const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 9
     let hit = 0; global.fetch = async () => { hit++; return new Response(JSON.stringify({datas: [{itemCode: '005930', closePrice: '185,400', openPrice: '180,600', highPrice: '185,700', lowPrice: '179,900', accumulatedTradingVolume: '3,710,683', localTradedAt: '2026-12-23T09:30:35.8+09:00', marketStatus: 'OPEN'}]})); };
     let r = await call('?code=005930', site); is('서버', [r.s, r.a, r.j], [200, site, {code: '005930', t: 20261223, at: '09:30', open: true, o: 180600, h: 185700, l: 179900, c: 185400, v: 3710683}]);
     await call('?code=005930', site); is('5초 안에는 한 번만', hit, 1);
-    is('다른 사이트', (await call('?code=005930', 'https://a.com')).s, 403); is('분봉 주소', [(await call('?code=005930&min=old&mk=XX', site)).s, (await call('?code=005930&min=now&from=1', site)).s], [400, 400]); is('이상한 코드', (await call('?code=../a')).s, 400); is('POST', (await call('?code=005930', site, 'POST')).s, 405);
+    is('다른 사이트', (await call('?code=005930', 'https://a.com')).s, 403); is('이상한 코드', (await call('?code=../a')).s, 400); is('POST', (await call('?code=005930', site, 'POST')).s, 405);
     for (let i = 0; i < 70; i++) r = await call('?code=' + String(100000 + i), site); is('분당 한도', [r.s, hit], [429, 60]);
+    const real = Date.now; Date.now = () => real() + 61000; is('분봉 주소', [(await call('?code=005930&min=old&mk=XX', site)).s, (await call('?code=005930&min=now&from=1', site)).s], [400, 400]);
     global.fetch = async () => { throw new Error('x'); };
   }
   console.log('실패', bad); process.exit(bad ? 1 : 0);

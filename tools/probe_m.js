@@ -13,3 +13,4 @@ await window.Minute.load(d,true);const i=d.i5,by=new Map();i.t.forEach((t,k)=>{c
 let bad=0;for(let k=0;k<i.t.length;k++)if((k&&i.t[k]<=i.t[k-1])||i.l[k]>Math.min(i.o[k],i.c[k])+.01||i.h[k]<Math.max(i.o[k],i.c[k])-.01)bad++;
 console.log('NV 대조',c,'날',days,'5분',i.t.length,'30분',d.i30.t.length,'종가 다름',cl.length,cl.slice(0,8).join(),'고저 다름',hl,'거래량비',Math.min(...vol).toFixed(3),Math.max(...vol).toFixed(3),'이상한 봉',bad,'끝',i.t.at(-1),d.i30.t.at(-1),d.h4.t.slice(-3).join())}
 await b.close()})()
+// 다시
