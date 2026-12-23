@@ -2,13 +2,16 @@
 (() => {
   const F = window.Feed || null, KEY = F ? 'fut' : 'stock';
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const LV = F ? null : window.Levels || null;   // 스크리너 레벨 가로선은 국내 주식만
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
-  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const S = {...clone(DEF), ...load(KEY + '.set', {})};
   S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
+  const lvOn = () => ({...LV.defaults(S.tf), ...S.lv[S.tf]});   // 켜고 끈 것은 보는 봉마다 따로 둔다
+  let levels;   // 레벨 파일. 받는 중이면 undefined, 못 받았으면 null
   let fav = load(KEY + '.fav', []), recent = load(KEY + '.recent', []), manual = load(KEY + '.fib', {});
   let quote = () => {}, now = null;   // 장중 현재가
   let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';   // wantTf: 마지막으로 고른 봉. 그 봉이 없는 종목에서 일봉을 보여 줘도 다음 종목은 이 봉으로 연다
@@ -64,6 +67,7 @@
     I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
     I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 2);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
+    I.code = D.code; I.h4 = LV ? LV.h4(D.h4) : [];
     setFib();
   };
   // 손으로 옮기지 않았으면 화면에 보이는 구간의 최고·최저에 맞춘다
@@ -134,6 +138,7 @@
     $('#now').textContent = F ? '24시간 · ' + (F.live() ? '실시간' : '연결 중') : now && now.open ? '장중 ' + now.at : ''; $('#now').classList.toggle('off', !!F && !F.live());
     const isFav = fav.includes(D.code);
     $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
+    if (LV && levels !== undefined) { const t = LV.title(levels, D.code, d.t); $('#lv span').textContent = t.main; $('#lv small').textContent = t.date; }
     summary();
   };
   const nowPx = () => (F ? B : D.d).c[(F ? B : D.d).c.length - 1];
@@ -170,9 +175,17 @@
     const axis = Math.ceil(g.measureText(comma(Math.max(...B.h.slice(-260)) * 1.05)).width) + 12;
     const time = 20, subs = S.subs.length, sh = subs ? Math.max(48, Math.min(120, Math.round((H - time) * (subs === 1 ? 0.22 : 0.18)))) : 0;
     L = {pw: W - axis, axis, mh: H - time - sh * subs, sh, time};
+    levelLines();
     $('#stage').style.setProperty('--axis', axis + 'px');
   };
-  const PAD = 48;  // 오른쪽 빈 칸: 피보나치 % 글자 자리
+  let PAD = 48, lines = [];  // 오른쪽 빈 칸: 피보나치 % 글자 자리. 레벨 라벨이 있으면 그만큼 넓힌다
+  const LVFONT = '600 10.5px ';
+  const levelLines = () => {
+    const s = levels && levels.stocks[I.code];   // D는 종목을 바꾸는 동안 먼저 바뀐다
+    lines = LV ? LV.combine(LV.pick([...(s ? s.lines : []), ...I.h4], lvOn())).map((q) => ({...q, t: `${q.label} ${comma(q.price)}`})) : [];
+    g.font = LVFONT + css.font; for (const q of lines) q.w = Math.ceil(g.measureText(q.t).width) + 10;
+    PAD = Math.max(48, Math.min(L.pw * 0.3, Math.max(0, ...lines.map((q) => q.w)) + 8));
+  };
   const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
   const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0, ys: 1, yo: 0}; view.home = view.bw; fitFib(); draw(); };
   const x = (i) => L.pw - PAD - (B.c.length - 1 - i - view.off) * view.bw - view.bw / 2;
@@ -305,6 +318,10 @@
       }
       g.setLineDash([]); g.globalAlpha = 1;
     }
+    // 스크리너 레벨
+    const lvs = lines.map((q) => ({...q, ...LV.style(q), y: y(q.price)})).filter((q) => q.y >= 0 && q.y <= mh).sort((p, q) => p.y - q.y);
+    for (const q of lvs) { g.strokeStyle = q.color; g.lineWidth = q.width; g.setLineDash(q.dash); line(0, Math.round(q.y) + 0.5, pw, Math.round(q.y) + 0.5); }
+    g.setLineDash([]); g.lineWidth = 1;
     // 캔들
     const hollow = document.documentElement.dataset.theme === 'light';
     for (let i = from; i <= to; i++) {
@@ -380,6 +397,17 @@
     // POC·VAH·VAL 이름은 오른쪽 빈 칸에, 붙으면 아래로 민다
     let vy = 0; g.textAlign = 'right'; g.font = '600 10.5px ' + css.font;
     for (const q of vps) { const yy = Math.max(q.y - 7, vy + 12); vy = yy; const w = g.measureText(q.name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(pw - w - 7, yy - 6, w + 5, 12); g.globalAlpha = 1; g.fillStyle = css.vp; g.fillText(q.name, pw - 4, yy); }
+    // 레벨 라벨: 선 오른쪽 끝. 겹치면 위아래로 밀고 제자리와 선으로 잇는다. 위쪽 단추 자리는 비운다
+    g.font = LVFONT + css.font; g.textAlign = 'left'; g.lineWidth = 1;
+    const put = LV ? LV.spread(lvs.map((q) => q.y), 16, 52, mh - 9) : [];
+    lvs.forEach((q, k) => { const x0 = pw - q.w - 3; g.strokeStyle = q.color; if (Math.abs(put[k] - q.y) > 1) line(x0 - 10, q.y, x0, put[k]); });
+    lvs.forEach((q, k) => {
+      const yy = put[k], x0 = pw - q.w - 3;
+      g.strokeStyle = q.color;
+      g.fillStyle = css.panel; g.fillRect(x0, yy - 7.5, q.w, 15);
+      g.strokeRect(Math.round(x0) + 0.5, Math.round(yy - 7.5) + 0.5, q.w - 1, 14);
+      g.fillStyle = css.fg; g.fillText(q.t, x0 + 5, yy + 0.5);
+    });
     g.font = '11px ' + css.font;
     g.restore();
 
@@ -570,6 +598,7 @@
     $$('[data-on]').forEach((b) => press(b, S.on[b.dataset.on]));
     $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
     $$('[data-sub]').forEach((b) => press(b, S.subs.includes(b.dataset.sub)));
+    $$('[data-lv]').forEach((b) => press(b, lvOn()[b.dataset.lv]));
     press($('[data-log]'), S.log[S.tf]);
   };
   const changed = (re) => { save(KEY + '.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
@@ -578,8 +607,9 @@
   $$('[data-on]').forEach((b) => { b.onclick = () => { S.on[b.dataset.on] = S.on[b.dataset.on] ? 0 : 1; changed(); }; });
   $$('[data-zz]').forEach((b) => { b.onclick = () => { S.zz = b.dataset.zz; changed(true); }; });
   $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; S.subs = S.subs.includes(k) ? S.subs.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
+  $$('[data-lv]').forEach((b) => { b.onclick = () => { const k = b.dataset.lv; S.lv[S.tf] = {...S.lv[S.tf], [k]: lvOn()[k] ? 0 : 1}; changed(); }; });
   $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
-  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; S.subs = []; changed(); };
+  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; changed(); };
   $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
   const sheet = (on) => { $('#sheet').hidden = !on; $('#ind').setAttribute('aria-expanded', on); };
   $('#ind').onclick = () => sheet($('#sheet').hidden);
@@ -628,6 +658,7 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code) && (!F || list.some((v) => v[0] === c))) open(c); });
   theme(); applyFull(); panel();
+  if (LV) LV.load().then((x) => { levels = x; if (D && B) { head(); draw(); } });   // 차트는 기다리지 않고 먼저 그린다
   (async () => {
     if (F) list = F.list.map((v) => [v.id, v.name, '', 0, cho(v.name).replace(/\s/g, ''), v.name.toLowerCase().replace(/\s/g, ''), v.part]);
     else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }

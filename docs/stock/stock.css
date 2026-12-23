@@ -26,6 +26,8 @@ header{padding:8px 14px 4px}
 .up{color:var(--up)}.dn{color:var(--dn)}
 #sum{margin:2px 0 0;color:var(--mut);min-height:20px;font-variant-numeric:tabular-nums}
 #sum b{color:var(--fg);font-weight:600}
+#lv{display:flex;gap:.4em;margin:0;min-height:18px;font-size:12px;line-height:18px;color:var(--mut);white-space:nowrap}
+#lv span{overflow:hidden;text-overflow:ellipsis}#lv span:empty{display:none}#lv span:not(:empty)+small::before{content:"· "}#lv small{flex:none;font-size:inherit}
 .legend{padding:2px 14px 4px;font-size:11.5px;line-height:16px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .legend>div{height:16px;overflow:hidden;text-overflow:ellipsis}
 .legend span{margin-right:.55em}.legend span:last-child{margin-right:0}
@@ -52,6 +54,7 @@ header{padding:8px 14px 4px}
 .chips button:disabled{opacity:.35;cursor:default}
 .chips [data-ma]::before{content:"";display:inline-block;width:9px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px;background:var(--c)}
 .chips [data-ma]{padding:0 9px;min-width:0}.chips [data-ma="200"]::before{background:currentColor}
+.chips [data-lv]{padding:0 10px}
 .chips small{color:var(--mut)}
 .end{display:flex;gap:6px;margin-top:6px}
 #done{margin-left:auto;background:var(--fg);color:var(--bg)}
@@ -81,6 +84,7 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
   .pc{display:inline-flex!important}
   header{display:grid;grid-template-columns:auto auto 1fr;gap:0 18px;align-items:center;padding:10px 16px 2px}
   #sum{margin:0}
+  #lv{grid-column:1/-1}
   #fav{margin:0}
   #bar{order:-1;border-top:0;border-bottom:1px solid var(--line);padding:8px 16px}
   main>header{order:-2}
