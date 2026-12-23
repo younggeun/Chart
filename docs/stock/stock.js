@@ -37,10 +37,10 @@
     asked = code;
     closeFind();
     $('#msg').textContent = D ? '' : '불러오는 중이에요.';
-    if (F && D) setTimeout(() => { if (asked === code && D.code !== code) $('#msg').textContent = '불러오는 중이에요.'; }, 700);
+    const slow = setTimeout(() => { if (F && D && asked === code) $('#msg').textContent = '불러오는 중이에요.'; }, 700);
     try {
       const d = cache.get(code) || await (F ? F.open(code, wantTf || S.tf) : fetchJson(`data/${code}.json.gz`));
-      cache.set(code, d);
+      clearTimeout(slow); cache.set(code, d);
       if (cache.size > 12) cache.delete(cache.keys().next().value);
       if (asked !== code) return;
       D = d; now = null;
@@ -51,6 +51,7 @@
       await setTf(wantTf || S.tf);
       if (!F) quote(code);
     } catch (e) {
+      clearTimeout(slow);
       if (asked !== code) return;
       console.error(e);
       if (D) note('그 종목을 불러오지 못했어요.'); else $('#msg').textContent = '차트를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
