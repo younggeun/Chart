@@ -14,7 +14,7 @@
     for (const [code, s] of Object.entries(j.stocks)) {
       if (!s || typeof s !== 'object') continue;
       const lines = (Array.isArray(s.lines) ? s.lines : []).filter((x) => x && ['D', 'W', 'M'].includes(x.tf) && KIND.includes(x.kind) && Number.isFinite(x.price) && x.price > 0);
-      stocks[code] = {tier: text(s.tier), rank: s.rank, setup_name: text(s.setup_name), why: text(s.why), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
+      stocks[code] = {tier: text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
     }
     return {date: text(j.date), stocks};
   };
@@ -69,6 +69,14 @@
     };
   };
 
+  // ---------- 종목 목록 ----------
+  const TIER = ['픽', '관심', '기준미달', '다음 순위'];
+  const groups = (doc) => (doc ? TIER.map((t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)]) : []);
+  const mark = (s) => [s.rank ? `${s.rank}위` : '', s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
+  // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
+  const order = (fav, doc, top) => [...new Set([...fav, ...groups(doc).flatMap((g) => g[1]), ...top])];
+  const step = (codes, cur, d) => { const i = codes.indexOf(cur); return (i < 0 ? codes[0] : codes[i + d]) || null; };
+
   // ---------- 4시간봉 계산 (screener/levels.py를 옮긴 것) ----------
   const K = 3, MERGE = 1, SWING = 240, VP = 120, BINS = 40, TOP = 6, MAX = 3;
   const round = (v) => { const f = Math.floor(v), r = v - f; return r > 0.5 || (r === 0.5 && f % 2) ? f + 1 : f; };   // 파이썬처럼 .5는 짝수로
@@ -106,6 +114,6 @@
     return [...side('support', '지지', all.filter((x) => round(x[0]) < c).reverse()), ...side('resistance', '저항', all.filter((x) => round(x[0]) > c))];
   };
 
-  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, swings, merge, h4};
+  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, groups, mark, order, step, swings, merge, h4};
   if (typeof module !== 'undefined') module.exports = api; else root.Levels = api;
 })(this);

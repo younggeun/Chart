@@ -618,12 +618,22 @@
   // ---------- 종목 찾기 ----------
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
+  const unfold = new Set(['픽', '관심']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위는 접어 둔다
   const renderList = () => {
     const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
     const by = new Map(list.map((v) => [v[0], v]));
-    const item = (v) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n, c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
-    const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach(item); };
-    if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
+    const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
+      const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
+      if (s && tier === true) c.textContent = LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = s.tier; e.className = s.tier === '픽' || s.tier === '관심' ? 'tier hot' : 'tier'; b.append(e); }
+      b.append(c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
+    const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach((v) => item(v)); };
+    const tiers = () => LV.groups(levels).forEach(([t, codes], i) => {
+      const a = codes.map((c) => by.get(c)).filter(Boolean), on = unfold.has(t), h = document.createElement('h4'), b = document.createElement('button');
+      b.className = 'fold'; b.textContent = `${t} ${a.length}${i ? '' : ' · ' + levels.date.slice(5).split('-').map(Number).join('/')}`; b.disabled = !a.length; b.setAttribute('aria-expanded', on && a.length > 0);
+      b.onclick = () => { const y = box.scrollTop; if (on) unfold.delete(t); else unfold.add(t); renderList(); box.scrollTop = y; };
+      h.append(b); box.append(h); if (on) a.forEach((v) => item(v, true));
+    });
+    if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
     const isCho = /^[ㄱ-ㅎ]+$/.test(q);
     const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
     hit.forEach((r) => item(r.v));
@@ -636,6 +646,20 @@
   $('#q').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = $('#list .it'); if (b) b.click(); } };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeFind(); sheet(false); if (want) $('#full').click(); } });
   $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save(KEY + '.fav', fav); head(); renderList(); };
+
+  // ---------- 밀어서 넘기기 ----------
+  // 차트를 밀면 지난 봉을 보므로, 종목은 차트 위쪽(이름·가격·시고저종)을 밀어 넘긴다. 왼쪽으로 밀면 목록의 아래, 오른쪽으로 밀면 위 종목
+  if (LV) for (const box of [$('header'), $('.legend')]) {
+    let s = null;
+    box.addEventListener('pointerdown', (e) => { s = e.pointerType === 'mouse' || !e.isPrimary ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp}; });
+    box.addEventListener('pointercancel', () => { s = null; });
+    box.addEventListener('pointerup', (e) => {
+      const q = s; s = null; if (!q || !list.length || !D) return;
+      const dx = e.clientX - q.x; if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(e.clientY - q.y) || e.timeStamp - q.t > 800) return;
+      const has = new Set(list.map((v) => v[0])), to = LV.step(LV.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0])).filter((c) => has.has(c)), asked, dx < 0 ? 1 : -1);
+      if (to) open(to); else note(dx < 0 ? '목록의 마지막 종목이에요.' : '목록의 첫 종목이에요.');
+    });
+  }
 
   // ---------- 시작 ----------
   new ResizeObserver(() => {
@@ -658,7 +682,7 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code) && (!F || list.some((v) => v[0] === c))) open(c); });
   theme(); applyFull(); panel();
-  if (LV) LV.load().then((x) => { levels = x; if (D && B) { head(); draw(); } });   // 차트는 기다리지 않고 먼저 그린다
+  if (LV) LV.load().then((x) => { levels = x; renderList(); if (D && B) { head(); draw(); } });   // 차트는 기다리지 않고 먼저 그린다
   (async () => {
     if (F) list = F.list.map((v) => [v.id, v.name, '', 0, cho(v.name).replace(/\s/g, ''), v.name.toLowerCase().replace(/\s/g, ''), v.part]);
     else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }

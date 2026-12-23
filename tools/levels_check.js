@@ -78,6 +78,23 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   ok('3거래일까지는 그대로', !V.stale('2026-12-23', [...T, 20261224, 20261228, 20261229]));
   ok('3거래일을 넘으면 오래됨', V.stale('2026-12-23', [...T, 20261224, 20261228, 20261229, 20261230]) && V.title(p, '036710', [...T, 20261224, 20261228, 20261229, 20261230]).date === '레벨 12/23 · 레벨 기준일 오래됨');
 }
+// 종목 목록의 등급별 묶음
+{
+  const d = doc(), s = (tier, rank, setup) => ({tier, rank, setup, lines: []}); d.stocks = {'000003': s('다음 순위', 1, '셋업 없음'), '000002': s('픽', 2, '돌파'), '000001': s('픽', 1, '눌림'), '000004': s('새 등급', 1, '')};
+  same('등급 순서, 등급 안에서는 순위 순', V.groups(V.parse(d)), [['픽', ['000001', '000002']], ['관심', []], ['기준미달', []], ['다음 순위', ['000003']]]);
+  same('파일이 없으면 묶음도 없음', V.groups(null), []);
+  const p = V.parse(d).stocks; same('목록 글자', ['000001', '000003', '000004'].map((c) => V.mark(p[c])), ['1위 · 눌림', '1위', '1위']);
+}
+// 밀어서 넘기는 순서
+{
+  const d = doc(), s = (tier, rank) => ({tier, rank, lines: []}); d.stocks = {b: s('기준미달', 1), n: s('다음 순위', 1), p2: s('픽', 2), p1: s('픽', 1), w: s('관심', 1)};
+  const o = V.order(['f', 'p2'], V.parse(d), ['x', 'b', 'y']);
+  same('목록 순서대로, 겹치면 앞의 것만', o, ['f', 'p2', 'p1', 'w', 'b', 'n', 'x', 'y']);
+  same('레벨 파일이 없으면 즐겨찾기 다음 시가총액', V.order(['f'], null, ['x', 'f']), ['f', 'x']);
+  same('아래·위', [V.step(o, 'p2', 1), V.step(o, 'p2', -1)], ['p1', 'f']);
+  same('양 끝에서는 멈춤', [V.step(o, 'f', -1), V.step(o, 'y', 1)], [null, null]);
+  same('목록에 없는 종목에서는 첫 종목으로', [V.step(o, 'z', 1), V.step(o, 'z', -1), V.step([], 'z', 1)], ['f', 'f', null]);
+}
 // 7. 받기: 페이지당 한 번, 실패해도 던지지 않음
 (async () => {
   const fresh = () => { delete require.cache[require.resolve('../docs/stock/levels.js')]; return require('../docs/stock/levels.js'); };
