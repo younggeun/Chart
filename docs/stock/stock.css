@@ -100,5 +100,8 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
 #live a,#live span{min-width:0;overflow:hidden;color:inherit;text-decoration:none}
 #live b{display:block;color:var(--fg);font-size:12px;font-weight:600}#live em{margin-left:4px;font-style:normal}
 #live em.up{color:var(--up)}#live em.dn{color:var(--dn)}
-body.full #live{display:none}
+body.full #live,body.full #menu{display:none}
 @media (max-width:359px){#live{font-size:10px;gap:4px}#live b{font-size:11px}#live em{margin-left:2px}}
+#menu{display:flex;flex:none;gap:18px;padding:0 14px;border-bottom:1px solid var(--line);order:-3}
+#menu a{padding:8px 0 6px;border-bottom:2px solid transparent;color:var(--mut);font-size:13.5px;font-weight:600;text-decoration:none}
+#menu a[aria-current]{color:var(--fg);border-color:var(--fg)}
