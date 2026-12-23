@@ -1,11 +1,5 @@
 /* 24시간 선물에서만 다른 것. 나머지는 stock.css */
-#kc{position:absolute;inset:0;touch-action:none;-webkit-user-select:none;user-select:none}
-#stage.wait #kc{visibility:hidden}
-#msg{pointer-events:auto}#msg:has(span:empty){display:none}
-#again{display:block;margin:10px auto 0;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
-.find-top b{flex:1;align-self:center;font-size:16px}
-.it small.up{color:var(--up)}.it small.dn{color:var(--dn)}
-.it small:last-child{min-width:52px;text-align:right}
-.px #now.off::before{background:var(--mut)}
+.it small b{font-weight:500}.it small em{display:inline-block;min-width:56px;text-align:right;font-style:normal}
+.it small em.up{color:var(--up)}.it small em.dn{color:var(--dn)}
 @media (max-width:899px){.tfs button{font-size:13px;letter-spacing:-.03em}#ind{padding:0 14px}}
 @media (min-width:900px) and (min-height:501px){.tfs{width:400px}#sheet{margin-left:690px}}

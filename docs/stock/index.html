@@ -29,11 +29,10 @@ applyTheme();
     <button id="find-x" class="icon" aria-label="닫기">✕</button>
   </div>
   <div id="list" role="list"></div>
-  <p class="foot"><span id="updated"></span><br>장 마감 뒤 갱신 · 매수 추천 아님<br>위쪽 실시간 줄은 하이퍼리퀴드 선물 · <a href="../">추세 채널</a></p>
+  <p class="foot"><span id="updated"></span><br>장 마감 뒤 갱신 · 매수 추천 아님<br><a href="../">추세 채널</a></p>
 </aside>
 <main>
   <nav id="menu" aria-label="메뉴"><a href="./" aria-current="page">국내 주식</a><a href="futures.html">24시간 선물</a></nav>
-  <div id="live" hidden aria-label="실시간 시세"></div>
   <header>
     <div class="who">
       <button id="name" aria-haspopup="dialog"><span id="nm">종목 차트</span><i aria-hidden="true"></i></button>
@@ -72,11 +71,9 @@ applyTheme();
   <div class="row"><h3>거래</h3><div class="chips"><button data-on="vol">거래량</button><button data-on="vc">거래량 캔들</button><button data-on="vp">매물대</button></div></div>
   <div class="row"><h3>아래 칸</h3><div class="chips"><button data-sub="rsi">RSI</button><button data-sub="macd">MACD</button><button data-sub="dd">하락폭</button><small>2개까지</small></div></div>
   <div class="row"><h3>눈금</h3><div class="chips"><button data-log>로그 눈금</button></div></div>
-  <div class="row"><h3>실시간 줄</h3><div class="chips"><button data-live>켜기</button><small>선물 기준 추정, 장 마감 대비</small></div></div>
   <div class="row end"><button id="none">모두 끄기</button><button id="reset">기본값</button><button id="done">닫기</button></div>
 </section>
 <script src="calc.js"></script>
-<script src="live.js"></script>
 <script src="quote.js"></script>
 <script src="minute.js"></script>
 <script src="stock.js"></script>

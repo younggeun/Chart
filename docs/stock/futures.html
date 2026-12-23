@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="24시간 선물">
 <meta name="theme-color" content="#faf9f5">
 <script>
-// 주·야·시스템: 종목 차트와 같은 설정을 쓴다
+// 주·야·시스템: 그리기 전에 정해서 화면이 번쩍이지 않게
 window.applyTheme = () => {
   let t = ''; try { t = localStorage.getItem('stock.theme') || ''; } catch (e) { /* 저장이 막힌 브라우저 */ }
   const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches);
@@ -24,8 +24,11 @@ applyTheme();
 <link rel="stylesheet" href="futures.css">
 </head>
 <body>
-<aside id="find" aria-label="종목 고르기">
-  <div class="find-top"><b>24시간 선물</b><button id="find-x" class="icon" aria-label="닫기">✕</button></div>
+<aside id="find" aria-label="종목 찾기">
+  <div class="find-top">
+    <input id="q" type="search" placeholder="종목명, 초성" autocomplete="off" enterkeyhint="search" aria-label="종목 검색">
+    <button id="find-x" class="icon" aria-label="닫기">✕</button>
+  </div>
   <div id="list" role="list"></div>
   <p class="foot">하이퍼리퀴드 무기한 선물 · 달러<br>실제 주가·지수와 다를 수 있음 · 매수 추천 아님<br><a href="../">추세 채널</a></p>
 </aside>
@@ -43,31 +46,37 @@ applyTheme();
   </header>
   <div class="legend"><div id="ohlc"></div><div id="mas"></div></div>
   <div id="stage">
-    <div id="kc" role="img" aria-label="캔들 차트"></div>
+    <canvas id="cv" tabindex="0" role="img" aria-label="캔들 차트"></canvas>
     <div class="tools">
       <button id="home" hidden>처음으로</button>
+      <button id="refib" hidden>피보 자동</button>
       <button class="pc" id="zin" aria-label="확대">+</button>
       <button class="pc" id="zout" aria-label="축소">−</button>
+      <button class="pc" id="all">전체</button>
       <button id="full" aria-label="전체 화면" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
     </div>
-    <div id="msg" role="status"><span>불러오는 중이에요.</span><button id="again" hidden>다시 받기</button></div>
+    <p id="msg" role="status">불러오는 중이에요.</p>
   </div>
   <nav id="bar">
     <div class="tfs" role="group" aria-label="봉">
-      <button data-tf="m1">1분</button><button data-tf="m5">5분</button><button data-tf="m30">30분</button><button data-tf="h1" aria-label="1시간">1시</button><button data-tf="h4" aria-label="4시간">4시</button><button data-tf="d">일</button><button data-tf="w">주</button><button data-tf="m">월</button>
+      <button data-tf="i1">1분</button><button data-tf="i5">5분</button><button data-tf="i30">30분</button><button data-tf="h1" aria-label="1시간">1시</button><button data-tf="h4" aria-label="4시간">4시</button><button data-tf="d">일</button><button data-tf="w">주</button><button data-tf="m">월</button>
     </div>
     <button id="ind" aria-expanded="false" aria-controls="sheet">지표</button>
   </nav>
 </main>
 <section id="sheet" hidden aria-label="지표">
-  <div class="row"><h3>이평선</h3><div class="chips"><button data-ma="5">5</button><button data-ma="10">10</button><button data-ma="20">20</button><button data-ma="50">50</button><button data-ma="200">200</button></div></div>
-  <div class="row"><h3>아래 칸</h3><div class="chips"><button data-sub="vol">거래량</button><button data-sub="rsi">RSI</button><button data-sub="macd">MACD</button></div></div>
+  <div class="row"><h3>이평선</h3><div class="chips"><button data-ma="5" title="일봉에서만">5</button><button data-ma="10">10</button><button data-ma="20">20</button><button data-ma="50">50</button><button data-ma="200">200</button></div></div>
+  <div class="row"><h3>그리기</h3><div class="chips"><button data-on="fib">피보나치</button><button data-on="zz">지그재그</button></div></div>
+  <div class="row"><h3>파동 크기</h3><div class="chips"><button data-zz="l">크게</button><button data-zz="m">보통</button><button data-zz="s">작게</button></div></div>
+  <div class="row"><h3>ICT</h3><div class="chips"><button data-on="bos">BOS·CHoCH</button><button data-on="ob">오더블록</button><button data-on="fvg">FVG</button></div></div>
+  <div class="row"><h3>거래</h3><div class="chips"><button data-on="vol">거래량</button><button data-on="vc">거래량 캔들</button><button data-on="vp">매물대</button></div></div>
+  <div class="row"><h3>아래 칸</h3><div class="chips"><button data-sub="rsi">RSI</button><button data-sub="macd">MACD</button><button data-sub="dd">하락폭</button><small>2개까지</small></div></div>
   <div class="row"><h3>눈금</h3><div class="chips"><button data-log>로그 눈금</button></div></div>
-  <div class="row end"><button id="reset">기본값</button><button id="done">닫기</button></div>
+  <div class="row end"><button id="none">모두 끄기</button><button id="reset">기본값</button><button id="done">닫기</button></div>
 </section>
-<script src="../vendor/klinecharts-10.1.1.min.js"></script>
 <script src="calc.js"></script>
 <script src="hl.js"></script>
 <script src="futures.js"></script>
+<script src="stock.js"></script>
 </body>
 </html>

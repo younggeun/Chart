@@ -1,0 +1,26 @@
+name: probe
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [.github/workflows/probe.yml] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm i --no-save --silent playwright-core
+          (python3 -m http.server -d docs 8111 >/dev/null 2>&1 &) ; sleep 1; git log -1 --format='NV %h'
+          cat > /tmp/t.js <<'J'
+          const {chromium}=require(process.cwd()+'/node_modules/playwright-core'),H=require(process.cwd()+'/docs/stock/hl.js');(async()=>{const b=await chromium.launch({channel:'chrome'});
+          const mk=async(tag)=>{const p=await(await b.newContext({viewport:{width:390,height:700},hasTouch:true,isMobile:true})).newPage();p.on('pageerror',e=>console.log('NV ERR',tag,e.message));p.on('console',m=>/warn|error/.test(m.type())&&console.log('NV',tag,m.type(),m.text().slice(0,160)));return p};
+          const g=p=>p.evaluate(()=>['#nm','#last','#chg','#now','#sum','#ohlc','#msg'].map(s=>document.querySelector(s).innerText.replace(/\s+/g,' ')).join(' | ')+' 넘침 '+(document.querySelector('#ohlc').scrollWidth-document.querySelector('#ohlc').clientWidth));
+          const a=(async()=>{const p=await mk('종목');for(const s of H.SYMS){await p.goto('http://localhost:8111/stock/futures.html#'+s.id);await p.waitForTimeout(300);await p.reload();await p.waitForTimeout(3500);console.log('NV',await g(p))}})();
+          const c=(async()=>{const p=await mk('봉');await p.goto('http://localhost:8111/stock/futures.html#XYZ100');await p.waitForTimeout(3500);for(const t of ['i1','i5','i30','h1','h4','d','w','m']){await p.tap('[data-tf='+t+']');await p.waitForTimeout(2500);const ok=await p.getAttribute('[data-tf='+t+']','aria-pressed');console.log('NV 봉',t,ok,await g(p))}
+          const x=await p.context().newCDPSession(p),T=(type,q)=>x.send('Input.dispatchTouchEvent',{type,touchPoints:q.map(([x,y])=>({x,y,id:0}))});await p.tap('[data-tf=h4]');await p.waitForTimeout(1500);await T('touchStart',[[375,300]]);for(let i=1;i<9;i++)await T('touchMove',[[375,300+i*8]]);await T('touchEnd',[]);await p.waitForTimeout(800);console.log('NV 끌었음',!(await p.$eval('#home',e=>e.hidden)));await p.tap('#name');await p.waitForTimeout(1500);console.log('NV 목록',(await p.$eval('#list',e=>e.innerText)).replace(/\s+/g,' '));await p.locator('.it',{hasText:'엔비디아'}).first().tap();await p.waitForTimeout(3500);console.log('NV 바꾼 뒤 처음으로 숨음',await p.$eval('#home',e=>e.hidden),await g(p));const im=await p.screenshot({type:'jpeg',quality:45});console.log('NVIMG '+im.toString('base64'))})();
+          const d=(async()=>{const p=await mk('숨김');await p.goto('http://localhost:8111/stock/futures.html#BTC');await p.waitForTimeout(3000);await p.tap('[data-tf=i1]');await p.waitForTimeout(2500);const v=h=>p.evaluate(h=>{Object.defineProperty(document,'hidden',{value:h,configurable:true});document.dispatchEvent(new Event('visibilitychange'))},h);
+          await p.evaluate(()=>{const o=Feed.watch;window.__d=null;Feed.watch=(d,t)=>{window.__d=d;o(d,t)}});await p.tap('[data-tf=i5]');await p.waitForTimeout(2000);await p.tap('[data-tf=i1]');await p.waitForTimeout(2000);
+          const n=()=>p.evaluate(()=>{const r=window.__d.raw['1m'];let k=0;for(let i=r.length-150;i<r.length;i++)k+=(r[i].timestamp-r[i-1].timestamp)/6e4-1;return r.length+'개 빠짐 '+k+' 끝 '+new Date(r.at(-1).timestamp+324e5).toISOString().slice(11,16)});
+          console.log('NV 전',await n());await v(true);await p.waitForTimeout(125000);console.log('NV 숨김 2분',await n());await v(false);await p.waitForTimeout(5000);console.log('NV 다시',await n(),await g(p))})();
+          const r=await Promise.allSettled([a,c,d]);r.forEach(x=>x.reason&&console.log('NV 시험 오류',x.reason.message.slice(0,300)));process.exit(0)})()
+          J
+          node /tmp/t.js; date -u +'NV %F %T'

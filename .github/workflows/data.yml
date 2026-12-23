@@ -81,5 +81,5 @@ jobs:
       - name: 올라간 페이지 확인
         run: |
           u="${{ steps.pages.outputs.page_url }}"; sleep 10
-          for f in "" data.json stock/ stock/stock.js stock/stock.css stock/futures.html stock/futures.js vendor/klinecharts-10.1.1.min.js stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
+          for f in "" data.json stock/ stock/stock.js stock/stock.css stock/futures.html stock/futures.js stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
           curl -fsS "${u}stock/data/000660.json.gz?$GITHUB_RUN_ID" | gzip -dc | head -c 120
