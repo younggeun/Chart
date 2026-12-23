@@ -1,7 +1,7 @@
 /* 장중 현재가. worker/quote.js를 올린 Cloudflare 주소에서 보고 있는 종목 하나만 받아 일·주·월의 마지막 봉에 붙인다.
    주소가 비었거나 서버가 답하지 않으면 장 마감 데이터 그대로 보인다. */
 (() => {
-  const URL_ = '';   // 예: https://quote.이름.workers.dev
+  const URL_ = 'https://quote.screener-83c803.workers.dev/';
   const EVERY = 10000, REST = 60000;
   const monday = (t) => { const d = new Date(Date.UTC(Math.floor(t / 1e4), Math.floor(t / 100) % 100 - 1, t % 100)); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
   const month = (t) => Math.floor(t / 100);
