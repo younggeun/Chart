@@ -78,7 +78,8 @@
   const mark = (s) => [s.rank ? `${s.rank}위` : '', s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
   // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
   const order = (fav, doc, top) => [...new Set([...fav, ...groups(doc).flatMap((g) => g[1]), ...top])];
-  const step = (codes, cur, d) => { const i = codes.indexOf(cur); return (i < 0 ? codes[0] : codes[i + d]) || null; };
+  // loop: 끝에서 처음으로, 처음에서 끝으로 이어짐
+  const step = (codes, cur, d, loop) => { const i = codes.indexOf(cur), n = codes.length; return (i < 0 ? codes[0] : codes[loop && n > 1 ? (i + d + n) % n : i + d]) || null; };
 
   // ---------- 4시간봉 계산 (screener/levels.py를 옮긴 것) ----------
   const K = 3, MERGE = 1, SWING = 240, VP = 120, BINS = 40, TOP = 6, MAX = 3;

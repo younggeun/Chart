@@ -703,11 +703,11 @@
       if (!s.on) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
         if (Math.abs(dx) < 8 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
-        s.on = true; main.setPointerCapture(e.pointerId); const o = order(); s.to = [-1, 1].map((d) => Levels.step(o, goal || asked, d));
+        s.on = true; main.setPointerCapture(e.pointerId); const o = order(); s.to = [-1, 1].map((d) => Levels.step(o, goal || asked, d, !!F));
         const to = s.to[dx < 0 ? 1 : 0]; if (!F && to) grab(to).catch(() => {});
       }
       s.last = [...s.last.filter((q) => e.timeStamp - q[0] < 100), [e.timeStamp, e.clientX]];
-      const w = main.clientWidth, x = s.to[dx < 0 ? 1 : 0] ? dx : dx * 0.25;   // 양 끝에서는 뻑뻑하게
+      const w = main.clientWidth, x = s.to[dx < 0 ? 1 : 0] ? dx : dx * 0.25;   // 국내는 양 끝에서 뻑뻑하게, 선물은 끝과 처음이 이어짐
       if (!goal && !calm.matches) place(x, 1 - 0.5 * Math.min(1, Math.abs(x) / w));
     });
     const end = (e) => {
