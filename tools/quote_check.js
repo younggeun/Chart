@@ -14,6 +14,13 @@ const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 9
   is('새 주·새 달', Q.merge(d, q({t: 20270104, o: 98, h: 99, l: 95, c: 96, v: 3})), true); is('주', row(d.w), [20270104, 98, 99, 95, 96, 3]); is('월', row(d.m), [202701, 98, 99, 95, 96, 3]);
   d = data(); is('시작 전(0)', Q.merge(d, q({o: 0, h: 0, l: 0, v: 0})), false); is('지난 날', Q.merge(d, q({t: 20261221})), false); is('휴장일 되풀이', Q.merge(d, q({open: false, o: 105, h: 108, l: 90, c: 100, v: 20})), false); is('액면분할', Q.merge(d, q({o: 20, h: 21, l: 19, c: 20})), false); is('그대로', d, data());
   d = data(); Q.merge(d, q({c: 120})); is('고가보다 높은 현재가', row(d.d), [20261223, 101, 120, 99, 120, 7]);
+  const file = (updated) => ({...data(), updated}), eve = q({t: 20261222, open: false, at: '20:00', o: 105, h: 120, l: 88, c: 119, v: 25});
+  is('마감 뒤 받은 파일은 그대로', [Q.merge(file('2026-12-22 16:20'), eve), Q.merge(file('2026-12-23 07:30'), eve), Q.merge(file('2026-12-22 11:24'), eve)], [false, false, true]);
+  is('다음 날은 붙임', Q.merge(file('2026-12-22 16:20'), q({at: '09:01'})), true); is('장 시작 전 어제 값', Q.merge(file('2026-12-22 16:20'), q({open: false, at: '08:10'})), false);
+  is('저녁인지', [['15:30', false], ['15:31', false], ['20:00', false], ['16:20', true], ['18:00', true], ['14:00', true]].map(([at, open]) => Q.evening({at, open})), [false, true, true, false, true, false]);
+  const mb = (t, h, l, c) => ({localDateTime: t + '00', openPrice: c, highPrice: h, lowPrice: l, currentPrice: c, accumulatedTradingVolume: 1});
+  is('정규장 값', Q.regular(eve, [mb('202612211530', 999, 1, 50), mb('202612220855', 130, 80, 90), mb('202612220900', 108, 95, 101), mb('202612221515', 104, 90, 99), mb('202612221530', 100, 100, 100), mb('202612221800', 120, 88, 119)]), {...eve, at: '15:30', h: 108, l: 90, c: 100});
+  is('정규장 거래 없음', Q.merge(file('2026-12-22 11:24'), Q.regular(eve, [mb('202612221800', 120, 88, 119)])), false);
   is('월요일', [20261223, 20261227, 20270101].map(Q.monday), [20261221, 20261221, 20261228]);
   is('시간', ['2026-12-23T08:54+09:00', '2026-12-23T08:55+09:00', '2026-12-23T15:46+09:00', '2026-12-26T10:00+09:00'].map((t) => Q.hours(Date.parse(t))), [false, true, false, false]);
   const M = window.Minute, bar = (t, c, v = 1) => ({localDateTime: t + '00', openPrice: c, highPrice: c + 1, lowPrice: c - 1, currentPrice: c, accumulatedTradingVolume: v});

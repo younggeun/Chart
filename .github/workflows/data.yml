@@ -4,7 +4,10 @@
 name: channel-data
 on:
   schedule:
+    # 깃허브 예약은 몇 시간 늦거나 빠지기도 한다 → 국장 마감 뒤로 세 번. 먼저 돈 것이 받았으면 뒤의 것은 종목을 다시 받지 않는다
     - cron: "12 7 * * 1-5"   # 16:12 KST, 국장 마감 뒤
+    - cron: "37 8 * * 1-5"   # 17:37 KST
+    - cron: "23 11 * * 1-5"  # 20:23 KST
     - cron: "17 22 * * 1-5"  # 07:17 KST 다음 날, 미장 마감 뒤
   workflow_dispatch:
   push:
@@ -59,6 +62,8 @@ jobs:
         timeout-minutes: 30
         run: |
           if [ "${{ github.event_name }}" = push ] && grep -q '"scope":""' docs/stock/data/list.json; then echo 캐시 사용; exit 0; fi
+          got=$(grep -oE '"updated": *"[0-9: -]+"' docs/stock/data/list.json 2>/dev/null | grep -oE '[0-9]{4}[0-9: -]+' || true)
+          if [ "${{ github.event_name }}" = schedule ] && grep -q '"scope":""' docs/stock/data/list.json && [[ "$got" > "$(TZ=Asia/Seoul date +%F) 16:00" ]]; then echo "오늘 마감 뒤에 이미 받음 ($got)"; exit 0; fi
           pip install -q "requests>=2.31"
           python -u -m tools.stock_data
           python -u -m tools.check_stock
