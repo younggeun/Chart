@@ -47,7 +47,7 @@
 
   // ---------- 차트 ----------
   const chart = K.init($('#kc'), {timezone: 'Asia/Seoul', locale: 'en-US', thousandsSeparator: {sign: ','}, layout: {barSpaceLimit: {min: 1, max: 40}}});
-  let ctx = null, cross = null, seq = 0, bars = [], pushBar = null, tail = 0;
+  let ctx = null, cross = null, seq = 0, bars = [], pushBar = null, tail = 0, filling = null;
   const styles = () => {
     const text = {family: css.font, size: 11}, mark = {...text, color: css.bg, backgroundColor: css.fg, borderColor: css.fg};
     const tip = {title: {...text, color: css.mut}, legend: {...text, color: css.mut}};
@@ -84,7 +84,8 @@
     pushBar(key() ? HL.tail(bars, key()) : {...b});
     head(); later();
   };
-  const fill = async () => {   // 직전 봉부터 다시 받아 빈 곳을 채운다
+  const fill = () => (tail === seq && filling) || (filling = refill());   // 이미 받는 중이면 그것이 끝나기를 같이 기다린다
+  const refill = async () => {   // 직전 봉부터 다시 받아 빈 곳을 채운다
     const me = seq, s = find(S.id), last = bars.length ? bars[Math.max(0, bars.length - 2)].timestamp : 0;
     if (!last || tail === me) return;
     tail = me;
