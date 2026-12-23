@@ -320,7 +320,8 @@
     }
     // 스크리너 레벨
     const lvs = lines.map((q) => ({...q, ...LV.style(q), y: y(q.price)})).filter((q) => q.y >= 0 && q.y <= mh).sort((p, q) => p.y - q.y);
-    for (const q of lvs) { g.strokeStyle = q.color; g.lineWidth = q.width; g.setLineDash(q.dash); line(0, Math.round(q.y) + 0.5, pw, Math.round(q.y) + 0.5); }
+    const lx = Math.max(0, pw * 0.7 - PAD);   // 피보나치 글자와 지난 봉을 덜 가리게 오른쪽에만 긋는다
+    for (const q of lvs) { g.strokeStyle = q.color; g.lineWidth = q.width; g.setLineDash(q.dash); line(lx, Math.round(q.y) + 0.5, pw, Math.round(q.y) + 0.5); }
     g.setLineDash([]); g.lineWidth = 1;
     // 캔들
     const hollow = document.documentElement.dataset.theme === 'light';
@@ -404,9 +405,9 @@
     lvs.forEach((q, k) => {
       const yy = put[k], x0 = pw - q.w - 3;
       g.strokeStyle = q.color;
-      g.fillStyle = css.panel; g.fillRect(x0, yy - 7.5, q.w, 15);
+      g.fillStyle = q.fill ? q.color : css.panel; g.fillRect(x0, yy - 7.5, q.w, 15);
       g.strokeRect(Math.round(x0) + 0.5, Math.round(yy - 7.5) + 0.5, q.w - 1, 14);
-      g.fillStyle = css.fg; g.fillText(q.t, x0 + 5, yy + 0.5);
+      g.fillStyle = q.fill ? '#fff' : css.fg; g.fillText(q.t, x0 + 5, yy + 0.5);
     });
     g.font = '11px ' + css.font;
     g.restore();
