@@ -85,16 +85,17 @@
     head(); later();
   };
   const fill = () => (tail === seq && filling) || (filling = refill());   // 이미 받는 중이면 그것이 끝나기를 같이 기다린다
-  const refill = async () => {   // 직전 봉부터 다시 받아 빈 곳을 채운다
+  const refill = async () => {   // 직전 봉부터 다시 받아 빈 곳을 채운다. 실패하면 2초 쉬고 false
     const me = seq, s = find(S.id), last = bars.length ? bars[Math.max(0, bars.length - 2)].timestamp : 0;
     if (!last || tail === me) return;
     tail = me;
-    try { const a = await HL.candles(s.coin, HL.TFS[S.tf].iv, last); if (me === seq) a.forEach(take); } catch (e) { console.warn('빈 봉', e.message); } finally { if (tail === me) tail = 0; }
+    try { const a = await HL.candles(s.coin, HL.TFS[S.tf].iv, last); if (me === seq) a.forEach(take); return true; } catch (e) { console.warn('빈 봉', e.message); await new Promise((r) => setTimeout(r, 2000)); return false; } finally { if (tail === me) tail = 0; }
   };
   const live = HL.stream({
     bar: (b) => {
       const last = bars.length ? bars[bars.length - 1].timestamp : 0;
-      if (last && b.timestamp > last + HL.TFS[S.tf].step) fill().then(() => take(b)); else take(b);
+      if (!last || b.timestamp <= last + HL.TFS[S.tf].step) { take(b); return; }
+      const me = seq; fill().then((ok) => { if (ok && me === seq) take(b); });   // 못 받았으면 붙이지 않고 다음 체결 때 다시 채운다. 그사이 종목·봉이 바뀌었으면 버린다
     },
     ctx: (q) => { ctx = q; head(); },
     gap: fill,
