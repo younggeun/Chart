@@ -37,6 +37,7 @@
     asked = code;
     closeFind();
     $('#msg').textContent = D ? '' : '불러오는 중이에요.';
+    if (F && D) setTimeout(() => { if (asked === code && D.code !== code) $('#msg').textContent = '불러오는 중이에요.'; }, 700);
     try {
       const d = cache.get(code) || await (F ? F.open(code, wantTf || S.tf) : fetchJson(`data/${code}.json.gz`));
       cache.set(code, d);

@@ -42,12 +42,13 @@
     while (s > 0 && key(bars[s - 1].timestamp) === k) s--;
     return group(bars.slice(s), key)[0];
   };
-  const ask = async (body) => {
+  const ask = async (body, again = 2) => {
     const r = await fetch(API, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal: AbortSignal.timeout(15000)});
+    if (r.status === 429 && again) { await new Promise((ok) => setTimeout(ok, 3000)); return ask(body, again - 1); }   // 1분 한도에 걸리면 잠깐 쉬었다 다시
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   };
-  // 한 번에 최근 5,000개까지 온다
+  // 한 번에 최근 5,000개까지 온다. 많이 받을수록 1분 한도를 빨리 쓴다
   const candles = async (coin, iv, from = 0) => {
     const j = await ask({type: 'candleSnapshot', req: {coin, interval: iv, startTime: from, endTime: Date.now()}});
     return j.map(bar).filter((b) => b.open > 0 && b.high > 0 && b.low > 0 && b.close > 0);

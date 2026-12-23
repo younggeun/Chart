@@ -1,7 +1,7 @@
 /* 24시간 선물의 시세를 stock.js에 댄다. 받는 일은 hl.js, 그리기와 지표는 국내 주식과 같은 stock.js가 한다.
    봉은 실제 체결로만 만든다. 시각은 한국 시각이고, 일봉은 한국 시각 오전 9시에 바뀐다. */
 (() => {
-  const KEEP = 3000, TF = {i1: 'm1', i5: 'm5', i30: 'm30', h1: 'h1', h4: 'h4', d: 'd', w: 'w', m: 'm'};
+  const KEEP = 3000, FIRST = 2000, TF = {i1: 'm1', i5: 'm5', i30: 'm30', h1: 'h1', h4: 'h4', d: 'd', w: 'w', m: 'm'};
   const spec = (tf) => HL.TFS[TF[tf]], key = (tf) => HL.KEY[TF[tf]];
   const cut = {i1: 12, i5: 12, i30: 12, h1: 10, h4: 10, d: 8, w: 8, m: 6};
   const stamp = (ms, tf) => +new Date(ms + (cut[tf] > 8 ? 324e5 : 0)).toISOString().replace(/\D/g, '').slice(0, cut[tf]);
@@ -18,8 +18,8 @@
     const raw = d.raw[spec(tf).iv], b = key(tf) ? HL.group(raw, key(tf)) : raw;
     d[tf] = {t: b.map((x) => stamp(x.timestamp, tf)), o: b.map((x) => x.open), h: b.map((x) => x.high), l: b.map((x) => x.low), c: b.map((x) => x.close), v: b.map((x) => x.volume)};
   };
-  const pull = async (d, iv) => {   // 처음이면 전부, 아니면 마지막에서 두 번째 봉부터
-    const old = d.raw[iv] || [], from = old.length > 1 ? old[old.length - 2].timestamp : 0;
+  const pull = async (d, iv) => {   // 처음이면 최근 2,000개, 아니면 마지막에서 두 번째 봉부터
+    const old = d.raw[iv] || [], step = Object.values(HL.TFS).find((x) => x.iv === iv).step, from = old.length > 1 ? old[old.length - 2].timestamp : iv === '1d' ? 0 : Date.now() - FIRST * step;
     const a = await HL.candles(d.coin, iv, from);
     d.raw[iv] = join(d.raw[iv] || [], a); d.at[iv] = Date.now();
     if (!d.raw[iv].length) throw new Error('봉이 없음');
@@ -51,7 +51,7 @@
   };
   const start = (onChange, onList) => {
     changed = onChange; listed = onList;
-    stream = HL.stream({bar: (b) => { if (cur) onBar(b); }, ctx: (q) => { if (cur) quotes.set(cur.d.coin, q); }, gap: refill});
+    stream = HL.stream({bar: (b) => { if (cur) onBar(b); }, ctx: (q) => { if (cur) { quotes.set(cur.d.coin, q); changed(); } }, gap: refill});
     const box = document.querySelector('#find');
     const all = async () => {   // 목록이 보일 때만
       if (document.hidden || getComputedStyle(box).display === 'none') return;
