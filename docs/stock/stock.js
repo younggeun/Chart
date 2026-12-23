@@ -656,7 +656,7 @@
   $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save(KEY + '.fav', fav); head(); renderList(); };
 
   // ---------- 밀어서 넘기기 ----------
-  /* 차트를 밀면 지난 봉을 보므로, 종목은 차트 위쪽(이름·가격·시고저종)을 밀어 넘긴다. 왼쪽으로 밀면 목록의 아래, 오른쪽으로 밀면 위 종목.
+  /* 차트를 밀면 지난 봉을 보므로, 종목은 차트 위쪽(이름·가격·시고저종)이나 맨 아래 봉 버튼 줄을 밀어 넘긴다. 왼쪽으로 밀면 목록의 아래, 오른쪽으로 밀면 위 종목.
      화면이 손가락을 따라오고, 놓으면 다음 종목이 밀던 쪽으로 이어 들어온다 */
   {
     const parts = [$('header'), $('.legend'), $('#stage')], main = $('main'), calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -694,9 +694,9 @@
       main.classList.remove('wait'); goal = ''; place(dir * w * 0.6, 0.2); back();
     };
     // 넘어가는 동안 이름·가격은 옆으로 나가 있으므로, 움직이지 않는 main에서 받아 자리(세로)로 가린다
-    const top = (e) => !e.target.closest('#menu,#bar') && e.clientY >= parts[0].getBoundingClientRect().top && e.clientY < parts[2].getBoundingClientRect().top;
+    const grip = (e) => !!e.target.closest('#bar') || !e.target.closest('#menu') && e.clientY >= parts[0].getBoundingClientRect().top && e.clientY < parts[2].getBoundingClientRect().top;
     let s = null;
-    main.addEventListener('pointerdown', (e) => { if (e.isPrimary) s = e.pointerType === 'mouse' || !D || !list.length || !top(e) ? null : {x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]]}; });
+    main.addEventListener('pointerdown', (e) => { if (e.isPrimary) s = e.pointerType === 'mouse' || !D || !list.length || !grip(e) ? null : {x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]]}; });
     main.addEventListener('pointermove', (e) => {
       if (!s || !e.isPrimary) return;
       const dx = e.clientX - s.x, dy = e.clientY - s.y;
