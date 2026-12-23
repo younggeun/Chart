@@ -9,7 +9,13 @@ button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
 button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
 main{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);min-width:0;position:relative;overflow-x:clip}
-main.wait::after{content:"불러오는 중이에요.";position:absolute;inset:45% 0 auto;text-align:center;color:var(--mut)}
+main.wait::after{content:"불러오는 중이에요.";position:absolute;inset:45% 0 auto;text-align:center;color:var(--fg);z-index:6}
+/* 밀어서 넘길 때 옆에 붙는 다음 종목. 이름만 또렷하고 나머지는 흐리다가, 놓으면 또렷해진다 */
+.peek{position:absolute!important;z-index:5;margin:0;background:var(--bg);pointer-events:none;overflow:hidden;will-change:transform}
+.peek .px,.peek p,.peek>div,.peek canvas{filter:blur(2.5px);transition:filter .28s}
+.peek.clear .px,.peek.clear p,.peek.clear>div,.peek.clear canvas{filter:blur(0)}
+.peek .who,.peek .tools{filter:none!important}
+.peek.fake .px,.peek.fake p,.peek.fake>div,.peek.fake canvas{filter:blur(9px)}
 header{padding:8px 14px 4px}
 main,header,.legend{touch-action:pan-y}
 header button,#bar button{touch-action:pan-y}
