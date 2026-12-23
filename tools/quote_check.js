@@ -1,0 +1,32 @@
+// 장중 현재가 점검: node tools/quote_check.js  (REAL=1이면 네이버에 실제로 물어본다)
+const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+global.window = {}; global.document = {addEventListener() {}};
+eval(fs.readFileSync(path.join(root, 'docs/stock/quote.js'), 'utf8'));
+const Q = window.Quote; let bad = 0;
+const is = (n, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) bad++; console.log(ok ? '통과' : '틀림', n, ok ? '' : JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+const col = (r) => Object.fromEntries(['t', 'o', 'h', 'l', 'c', 'v'].map((k, i) => [k, r.map((x) => x[i])])), row = (b, i = b.t.length - 1) => ['t', 'o', 'h', 'l', 'c', 'v'].map((k) => b[k][i]);
+const data = () => ({d: col([[20261130, 90, 95, 85, 92, 5], [20261221, 100, 110, 95, 105, 10], [20261222, 105, 108, 90, 100, 20]]), w: col([[20261130, 90, 95, 85, 92, 5], [20261221, 100, 110, 90, 100, 30]]), m: col([[202611, 90, 95, 85, 92, 5], [202612, 100, 110, 90, 100, 30]])});
+const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 99, c: 112, v: 7, ...x});
+(async () => {
+  let d = data();
+  is('새 날', Q.merge(d, q()), true); is('일', row(d.d), [20261223, 101, 115, 99, 112, 7]); is('주', row(d.w), [20261221, 100, 115, 90, 112, 37]); is('월', row(d.m), [202612, 100, 115, 90, 112, 37]); is('봉 수', [d.d.t.length, d.w.t.length, d.m.t.length], [4, 2, 2]);
+  is('같은 값', Q.merge(d, q()), false); is('두 번째', Q.merge(d, q({c: 98, l: 97, v: 9})), true); is('거래량이 겹치지 않음', row(d.w), [20261221, 100, 115, 90, 98, 39]); is('일봉 안 늘어남', d.d.t.length, 4);
+  is('새 주·새 달', Q.merge(d, q({t: 20270104, o: 98, h: 99, l: 95, c: 96, v: 3})), true); is('주', row(d.w), [20270104, 98, 99, 95, 96, 3]); is('월', row(d.m), [202701, 98, 99, 95, 96, 3]);
+  d = data(); is('시작 전(0)', Q.merge(d, q({o: 0, h: 0, l: 0, v: 0})), false); is('지난 날', Q.merge(d, q({t: 20261221})), false); is('휴장일 되풀이', Q.merge(d, q({open: false, o: 105, h: 108, l: 90, c: 100, v: 20})), false); is('액면분할', Q.merge(d, q({o: 20, h: 21, l: 19, c: 20})), false); is('그대로', d, data());
+  d = data(); Q.merge(d, q({c: 120})); is('고가보다 높은 현재가', row(d.d), [20261223, 101, 120, 99, 120, 7]);
+  is('월요일', [20261223, 20261227, 20270101].map(Q.monday), [20261221, 20261221, 20261228]);
+  is('시간', ['2026-12-23T08:54+09:00', '2026-12-23T08:55+09:00', '2026-12-23T15:46+09:00', '2026-12-26T10:00+09:00'].map((t) => Q.hours(Date.parse(t))), [false, true, false, false]);
+  const w = (await import('data:text/javascript;base64,' + fs.readFileSync(path.join(root, 'worker/quote.js')).toString('base64'))).default, site = 'https://younggeun.github.io';
+  const call = async (u, origin, method = 'GET') => { const r = await w.fetch(new Request('https://x.dev/' + u, {method, headers: origin ? {origin} : {}})); return {s: r.status, a: r.headers.get('access-control-allow-origin'), j: await r.json()}; };
+  if (process.env.REAL) {
+    for (const c of ['000660', '005930', '069500', '0193T0', '999999']) { const r = await call('?code=' + c, site); console.log(c, r.s, JSON.stringify(r.j)); if (c !== '999999' && !(r.j.c > 0 && r.j.t > 20261222)) bad++; }
+  } else {
+    let hit = 0; global.fetch = async () => { hit++; return new Response(JSON.stringify({datas: [{itemCode: '005930', closePrice: '185,400', openPrice: '180,600', highPrice: '185,700', lowPrice: '179,900', accumulatedTradingVolume: '3,710,683', localTradedAt: '2026-12-23T09:30:35.8+09:00', marketStatus: 'OPEN'}]})); };
+    let r = await call('?code=005930', site); is('서버', [r.s, r.a, r.j], [200, site, {code: '005930', t: 20261223, at: '09:30', open: true, o: 180600, h: 185700, l: 179900, c: 185400, v: 3710683}]);
+    await call('?code=005930', site); is('5초 안에는 한 번만', hit, 1);
+    is('다른 사이트', (await call('?code=005930', 'https://a.com')).s, 403); is('이상한 코드', (await call('?code=../a')).s, 400); is('POST', (await call('?code=005930', site, 'POST')).s, 405);
+    for (let i = 0; i < 70; i++) r = await call('?code=' + String(100000 + i), site); is('분당 한도', [r.s, hit], [429, 60]);
+    global.fetch = async () => { throw new Error('x'); };
+  }
+  console.log('실패', bad); process.exit(bad ? 1 : 0);
+})();

@@ -20,6 +20,7 @@ header{padding:8px 14px 4px}
 #fav{flex:none;margin:0 -8px 0 -4px}
 #fav[aria-pressed=true]{color:#e0a100}
 .px{display:flex;align-items:baseline;gap:9px;font-variant-numeric:tabular-nums}
+.px #now{margin-left:auto;font-size:11px;color:var(--mut);white-space:nowrap}.px #now:not(:empty)::before{content:'';display:inline-block;width:5px;height:5px;margin:0 4px 2px 0;border-radius:50%;background:#2fa866}
 .px b{font-size:24px;font-weight:700;letter-spacing:-.01em}
 .up{color:var(--up)}.dn{color:var(--dn)}
 #sum{margin:2px 0 0;color:var(--mut);min-height:20px;font-variant-numeric:tabular-nums}

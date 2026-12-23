@@ -8,6 +8,7 @@
   const S = {...clone(DEF), ...load('stock.set', {})};
   S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
   let fav = load('stock.fav', []), recent = load('stock.recent', []), manual = load('stock.fib', {});
+  let quote = () => {}, now = null;   // 장중 현재가
   let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
   const cache = new Map();
 
@@ -33,12 +34,13 @@
       cache.set(code, d);
       if (cache.size > 12) cache.delete(cache.keys().next().value);
       if (asked !== code) return;
-      D = d;
+      D = d; now = null;
       recent = [code, ...recent.filter((x) => x !== code)].slice(0, 8); save('stock.recent', recent);
       if (location.hash.slice(1) !== code) history.replaceState(null, '', '#' + code);
       document.title = d.name + ' 차트';
       $('#msg').textContent = '';
       await setTf(S.tf);
+      quote(code);
     } catch (e) {
       if (asked !== code) return;
       console.error(e);
@@ -80,7 +82,7 @@
     }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save('stock.set', S);
-    B = D[tf]; cross = null; compute(); home(); panel(); head();
+    B = D[tf]; cross = null; compute(); home(); panel(); head(); renderList();
   };
 
   // ---------- 글자 ----------
@@ -91,9 +93,10 @@
     $('#last').textContent = comma(p);
     $('#chg').textContent = `${up > 0 ? '▲' : up < 0 ? '▼' : ''} ${comma(Math.abs(up))} (${pct((p / q - 1) * 100, 2)})`;
     $('#chg').className = up > 0 ? 'up' : up < 0 ? 'dn' : '';
+    $('#now').textContent = now && now.open ? '장중 ' + now.at : '';
     const isFav = fav.includes(D.code);
     $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
-    summary(); renderList();
+    summary();
   };
   const summary = () => {
     const p = D.d.c[D.d.c.length - 1], top = Math.max(...D.m.h), box = $('#sum');
@@ -144,6 +147,8 @@
   const zoom = (k, px) => { const i = (px - L.pw + PAD) / view.bw + B.c.length - 1 - view.off; view.bw *= k; clamp(); view.off = (px - L.pw + PAD) / view.bw + B.c.length - 1 - i; clamp(); draw(); };
 
   // ---------- 그리기 ----------
+  // 1시간·4시간봉은 장 마감 뒤에 채우므로 장중에는 현재가 선만 옮긴다
+  const lastPx = () => (now && S.tf[0] === 'h' ? D.d.c[D.d.c.length - 1] : B.c[B.c.length - 1]);
   let queued = false;
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) paint(); }); } };
   let Y = null;
@@ -158,6 +163,7 @@
     const from = Math.max(0, iAt(-view.bw)), to = iAt(pw + view.bw);
     let lo = Infinity, hi = 0;
     for (let i = from; i <= to; i++) { lo = Math.min(lo, B.l[i]); hi = Math.max(hi, B.h[i]); }
+    const last = lastPx(); if (to === B.c.length - 1) { lo = Math.min(lo, last); hi = Math.max(hi, last); }
     if (hi === lo) { hi *= 1.05; lo *= 0.95; }
     const f = log ? Math.log : (v) => v, inv = log ? Math.exp : (v) => v;
     const top = 60, bot = mh - (S.on.vol ? mh * 0.14 : 14), a = f(lo), b = f(hi);
@@ -331,10 +337,10 @@
     g.restore();
 
     // 오른쪽 가격: 현재가 > 이평선·매물대 > FVG > 눈금 순으로 자리 차지
-    const last = B.c[N - 1], ly = y(last), lab = [];
+    const ly = y(last), lab = [];
     const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
     g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
-    const upDay = N < 2 || last >= B.c[N - 2];
+    const dn = D.d.c.length, upDay = now && S.tf[0] === 'h' ? dn < 2 || last >= D.d.c[dn - 2] : N < 2 || last >= B.c[N - 2];
     if (ly > 0 && ly < mh) {
       g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
       g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
@@ -497,6 +503,16 @@
     return {t: d.t[n], c: d.c[n]};
   });
 
+  // ---------- 장중 현재가 ----------
+  quote = Quote.start((code, q) => {
+    if (!D || D.code !== code || !B || (drag && drag.k)) return;
+    if (!q) { if (now) { now = {...now, open: false}; head(); } return; }
+    const n = B.t.length, fresh = Quote.merge(D, q), e = D.d.t.length - 1;
+    now = D.d.t[e] === q.t && D.d.c[e] === q.c ? q : null;
+    if (fresh) { if (B.t.length > n && view.off > 0.5) view.off += 1; compute(); draw(); }   // 지난 구간을 보는 중이면 화면이 밀리지 않게
+    head();
+  });
+
   // ---------- 지표 창 ----------
   const press = (b, v) => b.setAttribute('aria-pressed', !!v);
   const panel = () => {
@@ -542,7 +558,7 @@
   $('#q').oninput = renderList;
   $('#q').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = $('#list .it'); if (b) b.click(); } };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeFind(); sheet(false); if (want) $('#full').click(); } });
-  $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save('stock.fav', fav); head(); };
+  $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save('stock.fav', fav); head(); renderList(); };
 
   // ---------- 시작 ----------
   new ResizeObserver(() => {

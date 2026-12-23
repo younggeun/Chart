@@ -1,0 +1,10 @@
+name: probe
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [.github/workflows/probe.yml] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: REAL=1 node tools/quote_check.js | sed 's/^/NV /'; date -u +'NV %F %T'
