@@ -45,7 +45,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.pages.outputs.page_url || steps.pages2.outputs.page_url || steps.pages3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }   # 방금 커밋한 데이터까지
@@ -80,11 +80,27 @@ jobs:
           grep -hoE '(href|src)="[^"]+\?v=[^"]+"' docs/index.html docs/stock/index.html docs/stock/futures.html
           test "$(grep -c "?v=$v" docs/stock/index.html)" -ge 3
       - uses: actions/upload-pages-artifact@v3
-        with: { path: docs }
+        with: { path: docs, name: "github-pages-${{ github.run_attempt }}" }   # 다시 돌릴 때 앞 시도의 파일과 이름이 겹치지 않게
+      # 올린 직후에는 GitHub이 파일을 못 찾을 때가 있어("No artifacts named …") 쉬었다가 두 번까지 다시 한다
       - id: pages
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with: { artifact_name: "github-pages-${{ github.run_attempt }}" }
+      - if: steps.pages.outcome == 'failure'
+        run: sleep 20
+      - id: pages2
+        if: steps.pages.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with: { artifact_name: "github-pages-${{ github.run_attempt }}" }
+      - if: steps.pages2.outcome == 'failure'
+        run: sleep 60
+      - id: pages3
+        if: steps.pages2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with: { artifact_name: "github-pages-${{ github.run_attempt }}" }
       - name: 올라간 페이지 확인
         run: |
-          u="${{ steps.pages.outputs.page_url }}"; sleep 10
+          u="${{ steps.pages.outputs.page_url || steps.pages2.outputs.page_url || steps.pages3.outputs.page_url }}"; sleep 10
           for f in "" data.json stock/ stock/stock.js stock/stock.css stock/futures.html stock/futures.js stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
           curl -fsS "${u}stock/data/000660.json.gz?$GITHUB_RUN_ID" | gzip -dc | head -c 120
