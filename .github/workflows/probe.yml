@@ -1,10 +1,13 @@
 name: probe
-on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [tools/probe_m.py] } }
+on: { push: { branches: [claude/festive-newton-aqhgnb], paths: [tools/probe_m.js] } }
 permissions: { contents: read }
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u tools/probe_m.py
+      - run: |
+          pip install -q "requests>=2.31" & npm i --no-save --silent playwright-core & wait
+          python3 -m tools.stock_data --only 000660,005930,0193T0,247540,001470 | cut -c1-200
+          node tools/probe_m.js; date -u +'NV %F %T'

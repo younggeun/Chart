@@ -1,7 +1,7 @@
 (() => {
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
-  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', live: 1, log: {h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', live: 1, log: {i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -11,6 +11,7 @@
   let quote = () => {}, now = null;   // 장중 현재가
   let list = [], scope = '', D = null, B = null, I = null, view = null, cross = null, drag = null, asked = '', wantTf = '';
   const cache = new Map();
+  const intra = (tf) => /^[hi]/.test(tf), mins = (tf) => tf[0] === 'i';   // i5·i30 = 5분·30분봉
 
   const comma = (v) => { const a = Math.abs(v); return v.toLocaleString('ko-KR', {maximumFractionDigits: a < 100 ? 2 : 0}); };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
@@ -51,7 +52,7 @@
   const compute = () => {
     const {h, l, c} = B;
     I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1])};
-    I.vr = C.volRatio(B.v, B.t, S.tf[0] === 'h');
+    I.vr = C.volRatio(B.v, B.t, mins(S.tf) ? 10000 : intra(S.tf) ? 100 : 0);   // 같은 시각끼리 비교
     I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
     I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 2);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
@@ -80,13 +81,29 @@
       try { d.h1 = await fetchJson(`data/${d.code}.h1.json.gz`); } catch (e) { console.warn(e); d.h1 = {t: []}; }
       if (D !== d || wantTf !== tf) return;
     }
+    if (intra(tf)) {   // 5분·30분봉은 서버에서 받고, 1시간·4시간봉은 파일에 없는 오늘 치만 받는다
+      const wait = mins(tf) && !d.i5;
+      if (wait) $('#msg').textContent = '분봉을 불러오는 중이에요.';
+      const got = Minute.load(d, mins(tf)).catch((e) => { console.warn('분봉', e.message); });
+      if (mins(tf)) await got; else got.then((ok) => { if (ok && D === d && S.tf === tf) reload(); });
+      if (D !== d || wantTf !== tf) return;
+      if (wait) $('#msg').textContent = '';
+      if (mins(tf) && !(d.i5 && d.i5.t.length)) { $('#msg').textContent = '이 종목은 지금 분봉을 받을 수 없어요.'; setTimeout(() => { if ($('#msg').textContent.startsWith('이 종목은')) $('#msg').textContent = ''; }, 2500); tf = 'd'; }
+    }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save('stock.set', S);
     B = D[tf]; cross = null; compute(); home(); panel(); head(); renderList();
   };
 
+  // 장중에 봉이 바뀌었을 때: 지난 구간을 보는 중이면 화면이 밀리지 않게 늘어난 만큼 옮긴다
+  const reload = () => {
+    const n = B.t.length; B = D[S.tf];
+    if (B.t.length > n && view.off > 0.5) view.off += B.t.length - n;
+    compute(); draw();
+  };
+
   // ---------- 글자 ----------
-  const day = (t) => { const s = String(t), y = s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8), hh = s.slice(8); return `${y}.${m}${d ? '.' + d : ''}${hh ? ` ${+hh}시` : ''}`; };
+  const day = (t) => { const s = String(t), y = s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8), hh = s.slice(8); return `${y}.${m}${d ? '.' + d : ''}${hh.length > 2 ? ` ${hh.slice(0, 2)}:${hh.slice(2)}` : hh ? ` ${+hh}시` : ''}`; };
   const head = () => {
     const d = D.d, n = d.c.length - 1, p = d.c[n], q = n ? d.c[n - 1] : p, up = p - q;
     $('#nm').textContent = D.name; $('#code').textContent = `${D.code} ${D.market}`;
@@ -147,8 +164,8 @@
   const zoom = (k, px) => { const i = (px - L.pw + PAD) / view.bw + B.c.length - 1 - view.off; view.bw *= k; clamp(); view.off = (px - L.pw + PAD) / view.bw + B.c.length - 1 - i; clamp(); draw(); };
 
   // ---------- 그리기 ----------
-  // 1시간·4시간봉은 장 마감 뒤에 채우므로 장중에는 현재가 선만 옮긴다
-  const lastPx = () => (now && S.tf[0] === 'h' ? D.d.c[D.d.c.length - 1] : B.c[B.c.length - 1]);
+  // 1시간·4시간봉은 오늘 치를 못 받았어도 현재가 선은 옮긴다
+  const lastPx = () => (now && intra(S.tf) ? D.d.c[D.d.c.length - 1] : B.c[B.c.length - 1]);
   let queued = false;
   const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) paint(); }); } };
   let Y = null;
@@ -188,7 +205,7 @@
     const used = [], base = H - L.time / 2;
     g.textAlign = 'center';
     for (const lv of [3, 2, 1]) {
-      if (lv === 1 && (S.tf === 'm' || (view.bw < 6 && S.tf[0] !== 'h'))) continue;
+      if (lv === 1 && (S.tf === 'm' || (view.bw < 6 && !intra(S.tf)))) continue;
       for (let i = Math.max(1, from); i <= to; i++) {
         const px = x(i);
         if (key(i) !== lv || px < 16 || px > pw - 16 || used.some((u) => Math.abs(u - px) < 44)) continue;
@@ -196,6 +213,14 @@
         const s = String(B.t[i]);
         g.strokeStyle = css.grid; line(Math.round(px) + 0.5, 0, Math.round(px) + 0.5, H - L.time);
         g.fillStyle = css.mut; g.fillText(lv === 3 ? s.slice(0, 4) : lv === 2 ? +s.slice(4, 6) + '월' : +s.slice(6, 8) + '일', px, base);
+      }
+    }
+    if (mins(S.tf)) {   // 넓게 벌리면 시각도
+      const gap = view.bw * (S.tf === 'i5' ? 12 : 2), st = [1, 2, 3].find((n) => gap * n >= 50);
+      for (let i = Math.max(1, from); st && i <= to; i++) {
+        const m = B.t[i] % 10000, h = m / 100, px = x(i);
+        if (m % 100 || h < 10 || (h - 9) % st || px < 16 || px > pw - 16 || used.some((u) => Math.abs(u - px) < 40)) continue;
+        used.push(px); g.fillStyle = css.mut; g.globalAlpha = 0.7; g.fillText(h + '시', px, base); g.globalAlpha = 1;
       }
     }
 
@@ -340,7 +365,7 @@
     const ly = y(last), lab = [];
     const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
     g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
-    const dn = D.d.c.length, upDay = now && S.tf[0] === 'h' ? dn < 2 || last >= D.d.c[dn - 2] : N < 2 || last >= B.c[N - 2];
+    const dn = D.d.c.length, upDay = now && intra(S.tf) ? dn < 2 || last >= D.d.c[dn - 2] : N < 2 || last >= B.c[N - 2];
     if (ly > 0 && ly < mh) {
       g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
       g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
@@ -499,7 +524,9 @@
 
   // ---------- 실시간 줄 ----------
   const live = Live.start($('#live'), async (code) => {
-    const {d} = await fetchJson(`data/${code}.json.gz`), n = d.t.length - 1;
+    const {d, updated} = await fetchJson(`data/${code}.json.gz`), end = Live.krClose(d.t[d.t.length - 1]);
+    // 장중에 받은 파일이면 오늘 봉은 아직 종가가 아니다 → 하루 앞을 쓴다
+    const n = d.t.length - (Date.parse(updated.replace(' ', 'T') + '+09:00') < end && d.t.length > 1 ? 2 : 1);
     return {t: d.t[n], c: d.c[n]};
   });
 
@@ -507,10 +534,12 @@
   quote = Quote.start((code, q) => {
     if (!D || D.code !== code || !B || (drag && drag.k)) return;
     if (!q) { if (now) { now = {...now, open: false}; head(); } return; }
-    const n = B.t.length, fresh = Quote.merge(D, q), e = D.d.t.length - 1;
+    const d = D, fresh = Quote.merge(D, q), e = D.d.t.length - 1;
     now = D.d.t[e] === q.t && D.d.c[e] === q.c ? q : null;
-    if (fresh) { if (B.t.length > n && view.off > 0.5) view.off += 1; compute(); draw(); }   // 지난 구간을 보는 중이면 화면이 밀리지 않게
+    const tick = now && intra(S.tf) && Minute.tick(d, q);
+    if (fresh || tick) reload();
     head();
+    if (now && intra(S.tf) && Date.now() - (d.minAt || 0) > 30000) Minute.load(d, mins(S.tf)).then((ok) => { if (ok && D === d && intra(S.tf) && !(drag && drag.k)) reload(); }).catch((x) => console.warn('분봉', x.message));
   });
 
   // ---------- 지표 창 ----------
