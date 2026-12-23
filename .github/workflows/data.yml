@@ -71,8 +71,8 @@ jobs:
       - name: 폰에 남은 예전 파일과 섞이지 않게 주소에 버전 붙이기
         run: |
           v=$(git rev-parse --short HEAD)
-          sed -i -E "s#(href|src)=\"([A-Za-z0-9_-]+\.(css|js))\"#\1=\"\2?v=$v\"#" docs/index.html docs/stock/index.html
-          grep -hoE '(href|src)="[^"]+\?v=[^"]+"' docs/index.html docs/stock/index.html
+          sed -i -E "s#(href|src)=\"([A-Za-z0-9_-]+\.(css|js))\"#\1=\"\2?v=$v\"#" docs/index.html docs/stock/index.html docs/stock/futures.html
+          grep -hoE '(href|src)="[^"]+\?v=[^"]+"' docs/index.html docs/stock/index.html docs/stock/futures.html
           test "$(grep -c "?v=$v" docs/stock/index.html)" -ge 3
       - uses: actions/upload-pages-artifact@v3
         with: { path: docs }
@@ -81,5 +81,5 @@ jobs:
       - name: 올라간 페이지 확인
         run: |
           u="${{ steps.pages.outputs.page_url }}"; sleep 10
-          for f in "" data.json stock/ stock/stock.js stock/stock.css stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
+          for f in "" data.json stock/ stock/stock.js stock/stock.css stock/futures.html stock/futures.js vendor/klinecharts-10.1.1.min.js stock/data/list.json; do curl -fsS -o /dev/null -w "%{http_code} %{size_download} /$f\n" "$u$f?$GITHUB_RUN_ID"; done
           curl -fsS "${u}stock/data/000660.json.gz?$GITHUB_RUN_ID" | gzip -dc | head -c 120
