@@ -44,6 +44,7 @@ applyTheme();
     <p id="sum"></p>
     <p id="lv"><span></span><small></small></p>
     <p id="hold" hidden><b></b><span></span><small></small></p>
+    <p id="trend" hidden></p>
   </header>
   <div class="legend"><div id="ohlc"></div><div id="mas"></div></div>
   <div id="stage">
@@ -71,6 +72,7 @@ applyTheme();
   <div class="row"><h3>이평선</h3><div class="chips"><button data-ma="5" title="일봉에서만">5</button><button data-ma="10">10</button><button data-ma="20">20</button><button data-ma="50">50</button><button data-ma="200">200</button></div></div>
   <div class="row"><h3>그리기</h3><div class="chips"><button data-on="fib">피보나치</button><button data-on="zz">지그재그</button></div></div>
   <div class="row" id="holdrow" hidden><h3>이어지는 픽</h3><div class="chips"><button data-hold="hold">진입·내 손절</button><button data-hold="r2">참고 2R</button></div></div>
+  <div class="row" id="trendrow" hidden><h3>이어지는 추세</h3><div class="chips"><button data-hold="trend">구간·시작·기준 저점</button></div></div>
   <div id="more" hidden>
   <div class="row"><h3>파동 크기</h3><div class="chips"><button data-zz="l">크게</button><button data-zz="m">보통</button><button data-zz="s">작게</button></div></div>
   <div class="row"><h3>레벨</h3><div class="chips"><button data-lv="P">피벗·손절</button><button data-lv="H4">4시간</button><button data-lv="D">일</button><button data-lv="W">주</button><button data-lv="M">월</button></div></div>

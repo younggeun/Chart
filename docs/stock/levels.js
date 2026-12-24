@@ -14,6 +14,10 @@
     const got = h.state !== WAIT;   // 아직 안 샀으면 진입일·수익률·2R이 없다
     return {state: h.state, pick: h.pick_date, date: got ? ymd(h.entry_date) : '', days: got ? num(h.days) : null, entry: h.entry, stop: h.stop, t2: got ? won(h.t2) : null, ret: got ? num(h.ret) : null, r: got ? num(h.r) : null};
   };
+  // 이어지는 추세: 시작한 추세가 아직 안 깨진 종목. 사라는 신호가 아니고, base는 손절가가 아니라 추세가 끝나는 기준이다
+  const TREND = '이어지는 추세';
+  const trending = (q) => (!q || !['진행', '쉬는 중'].includes(q.state) || !ymd(q.date) || !won(q.pivot) ? null
+    : {state: q.state, date: q.date, days: num(q.days), setup: text(q.setup), pivot: q.pivot, gain: num(q.gain), base: won(q.base), vol: ['마름', '다시 붙음'].includes(q.vol) ? q.vol : ''});
   // 못 쓰는 파일이면 null
   const parse = (j) => {
     if (!j || typeof j !== 'object' || !j.stocks || typeof j.stocks !== 'object') return null;
@@ -22,7 +26,7 @@
     for (const [code, s] of Object.entries(j.stocks)) {
       if (!s || typeof s !== 'object') continue;
       const lines = (Array.isArray(s.lines) ? s.lines : []).filter((x) => x && ['D', 'W', 'M'].includes(x.tf) && KIND.includes(x.kind) && Number.isFinite(x.price) && x.price > 0);
-      stocks[code] = {tier: text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), hold: held(s.hold), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
+      stocks[code] = {tier: text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), hold: held(s.hold), trend: trending(s.trend), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
     }
     return {date: text(j.date), stocks};
   };
@@ -106,6 +110,25 @@
   };
   const holdMark = (h) => (h.state === WAIT ? WAIT : [h.days === null ? '' : h.days + '일째', h.state === SELL ? '시가 매도' : h.ret === null ? '' : signed(h.ret) + '%'].filter(Boolean).join(' · '));
 
+  // ---------- 이어지는 추세 ----------
+  const trendHead = (doc, code) => {
+    const q = doc && doc.stocks[code] && doc.stocks[code].trend; if (!q) return null;
+    const how = !q.setup ? '시작' : /(당일|돌파)$/.test(q.setup) ? q.setup : q.setup + ' 돌파';
+    return [TREND, md(q.date) + ' ' + how, q.days === null ? '' : q.days + '일째', q.gain === null ? '' : signed(q.gain) + '%', q.state, q.vol && '거래량 ' + q.vol].filter(Boolean).join(' · ');
+  };
+  // 사고파는 색(빨강·초록·주황)을 쓰지 않고, 기준 저점은 손절처럼 보이지 않게 흐린 점선으로
+  const trendLines = (q, on) => (q && on.trend ? [
+    {label: '추세 시작', price: q.pivot, color: '#66789a', fill: false, width: 1, dash: []},
+    q.base && {label: '추세 기준 저점', price: q.base, color: '#9a968c', fill: false, width: 1, dash: [2, 3], dim: true},
+  ].filter(Boolean) : []);
+  // at: 시작한 날이 들어 있는 봉(없으면 -1), from: 옅은 바탕이 시작하는 봉. 받은 봉보다 먼저 시작했으면 처음부터
+  const trendSpan = (t, tf, q) => {
+    if (!q) return {from: -1, at: -1};
+    const at = entryAt(t, tf, q), d = q.date.replace(/-/g, '');
+    return {from: at >= 0 ? at : t.findIndex((v) => String(v).slice(0, 8) >= d), at};
+  };
+  const trendMark = (q) => [q.days === null ? '' : q.days + '일째', q.gain === null ? '' : signed(q.gain) + '%'].filter(Boolean).join(' · ');
+
   // ---------- 종목 목록 ----------
   const TIER = ['픽', '관심', '기준미달', '다음 순위'], TURN = [SELL, KEEP, WAIT];
   // 이어지는 픽 묶음은 원래 등급과 별도로 한 번 더 모은 것. 하나도 없으면 묶음도 없다
@@ -116,8 +139,8 @@
   const badge = (s) => (s.hold && s.tier !== '픽' && s.tier !== '관심' ? HELD : s.tier);
   const groups = (doc) => {
     if (!doc) return [];
-    const [top, ...rest] = TIER.map((t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)]);
-    return [top, ...holding(doc), ...rest];
+    const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, watch, ...rest] = TIER.map(of), trend = of(TREND);
+    return [top, ...holding(doc), watch, ...(trend[1].length ? [trend] : []), ...rest];   // 추세는 거의 모든 종목에 있어서 등급이 그것뿐인 종목만 모은다
   };
   const mark = (s) => [s.rank ? `${s.rank}위` : '', s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
   // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
@@ -162,6 +185,6 @@
     return [...side('support', '지지', all.filter((x) => round(x[0]) < c).reverse()), ...side('resistance', '저항', all.filter((x) => round(x[0]) > c))];
   };
 
-  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, holdHead, holdLines, holdMark, today, entryAt, badge, groups, mark, order, step, swings, merge, h4};
+  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, holdHead, holdLines, holdMark, trendHead, trendLines, trendSpan, trendMark, today, entryAt, badge, groups, mark, order, step, swings, merge, h4};
   if (typeof module !== 'undefined') module.exports = api; else root.Levels = api;
 })(this);
