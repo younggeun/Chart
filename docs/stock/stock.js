@@ -608,13 +608,13 @@
   const press = (b, v) => b.setAttribute('aria-pressed', !!v);
   /* 지표 묶음. 한 번 누르면 지표만 바뀌고 봉·파동 크기·눈금은 그대로다.
      직접 고른 조합은 '내 설정에 저장'을 눌러 남긴다. 묶음이 생기기 전에 쓰던 조합은 처음 한 번 저절로 남긴다 */
-  const NOMA = {5: 0, 10: 0, 20: 0, 50: 0, 200: 0}, OFF = Object.fromEntries(Object.keys(DEF.on).map((k) => [k, 0])), LVOFF = Object.fromEntries([...$$('[data-tf]')].map((b) => [b.dataset.tf, {P: 0, H4: 0, D: 0, W: 0, M: 0}]));
-  const BASE = {...OFF, vc: 1};   // 거래량 캔들은 어느 묶음에서나 기본
+  const OFF = Object.fromEntries(Object.keys(DEF.on).map((k) => [k, 0])), LVOFF = Object.fromEntries([...$$('[data-tf]')].map((b) => [b.dataset.tf, {P: 0, H4: 0, D: 0, W: 0, M: 0}]));
+  const BASE = {...OFF, vc: 1};   // 이평선과 거래량 캔들은 어느 묶음에서나 기본
   const SETS = {
     base: {ma: DEF.ma, on: {...BASE, vol: 1}, subs: ['rsi'], lv: LVOFF},
     lv: {ma: DEF.ma, on: {...BASE, vol: 1}, subs: [], lv: {}},
-    fib: {ma: NOMA, on: {...BASE, fib: 1, zz: 1, vol: 1}, subs: [], lv: LVOFF},
-    ict: {ma: NOMA, on: {...BASE, bos: 1, ob: 1, fvg: 1}, subs: [], lv: LVOFF},
+    fib: {ma: DEF.ma, on: {...BASE, fib: 1, zz: 1, vol: 1}, subs: [], lv: LVOFF},
+    ict: {ma: DEF.ma, on: {...BASE, bos: 1, ob: 1, fvg: 1}, subs: [], lv: LVOFF},
   };
   const combo = () => clone({ma: S.ma, on: S.on, subs: S.subs, lv: S.lv});
   // 같은 조합인지는 켜진 것끼리 견준다. 레벨은 봉마다 기본으로 켜지는 것까지 따진다
