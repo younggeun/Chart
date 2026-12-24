@@ -54,7 +54,13 @@ header button,#bar button{touch-action:pan-y}
 .tfs button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 #ind{height:46px;padding:0 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-weight:600}
 #ind[aria-expanded=true]{background:var(--fg);color:var(--bg)}
-#sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.16);padding:14px 16px calc(12px + env(safe-area-inset-bottom));max-height:62dvh;overflow:auto}
+#sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.16);padding:14px 16px calc(12px + env(safe-area-inset-bottom));max-height:62dvh;overflow:auto;touch-action:pan-y}
+#sheet:has(#more[hidden]){touch-action:none}
+.grab{height:18px;margin:-10px 0 2px;touch-action:none}.grab::before{content:"";display:block;width:36px;height:4px;margin:0 auto;position:relative;top:5px;border-radius:2px;background:var(--line)}
+.sets{display:flex;gap:3px;margin-bottom:6px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg);touch-action:none}
+.sets button{flex:1 1 auto;height:36px;padding:0 4px;border-radius:9px;color:var(--mut);font-size:13.5px;font-weight:600;white-space:nowrap}
+.sets button[aria-pressed=true]{background:var(--fg);color:var(--bg)}.end #done{margin-left:auto}#sheet .end button{padding:0 11px;white-space:nowrap}.sets button:disabled{opacity:.4;cursor:default}
+#sheet button{touch-action:inherit}
 .row{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px;padding:4px 0}
 .row h3{margin:0;font-size:13px;font-weight:500;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
