@@ -99,7 +99,7 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('이어 돌기(24시간 선물): 끝 다음은 처음, 처음 앞은 끝', [V.step(o, 'y', 1, true), V.step(o, 'f', -1, true), V.step(o, 'p2', 1, true), V.step(['f'], 'f', 1, true)], ['f', 'y', 'p1', null]);
   same('목록에 없는 종목에서는 첫 종목으로', [V.step(o, 'z', 1), V.step(o, 'z', -1), V.step([], 'z', 1)], ['f', 'f', null]);
 }
-// 이어지는 픽 (tools/levels_sample.json: 12/23 실제 데이터, 대한항공의 hold만 시험용으로 만든 값. 화면에서는 쓰지 않는다)
+// 이어지는 픽 (tools/levels_sample.json: 12/23 실제 데이터. 대한항공의 hold는 만든 값이고 HMM의 trend는 뺐다. 화면에서는 쓰지 않는다)
 {
   const raw = () => JSON.parse(JSON.stringify(require('./levels_sample.json'))), p = V.parse(raw()), s = p.stocks, LG = '064400', SU = '236200', BI = '126340', KA = '003490', HMM = '011200';
   same('hold를 읽음', s[LG].hold, {state: '유지', pick: '2026-12-16', date: '2026-12-17', days: 5, entry: 92300, stop: 88654, t2: 99592, ret: 5.74, r: 1.45});
@@ -140,8 +140,8 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('그날 봉이 없거나 아직 안 샀으면 없음', [at([20261218, 20261221], 'd'), at([], 'd'), at([20261223], 'd', s[KA].hold), at([20261217], 'd', null)], [-1, -1, -1, -1]);
   // 종목 목록
   const g = V.groups(p);
-  same('픽 다음에 hold가 있는 종목을 모두, 매도할 것부터', [g.map((x) => x[0]), g[1][1]], [['픽', '이어지는 픽', '관심', '기준미달', '다음 순위'], [BI, LG, SU, KA]]);
-  ok('원래 등급에도 그대로 남음', g[0][1].includes(SU) && g[4][1].includes(LG));
+  same('픽 다음에 hold가 있는 종목을 모두, 매도할 것부터', [g.map((x) => x[0]), g[1][1]], [['픽', '이어지는 픽', '관심', '이어지는 추세', '기준미달', '다음 순위'], [BI, LG, SU, KA]]);
+  ok('원래 등급에도 그대로 남음', g[0][1].includes(SU) && g[5][1].includes(LG));
   same('hold가 하나도 없으면 묶음도 없음', V.groups(V.parse(doc())).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
   same('목록 글자', [BI, LG, SU, KA].map((c) => V.holdMark(s[c].hold)), ['5일째 · 시가 매도', '5일째 · +5.7%', '1일째 · -1.2%', '진입 대기']);
   same('등급 표시', [BI, LG, SU, HMM].map((c) => V.badge(s[c])), ['이어지는 픽', '이어지는 픽', '픽', '기준미달']);
@@ -151,6 +151,45 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('hold가 없는 종목은 줄과 제목이 그대로', [V.title(p, HMM, []), V.today(s[HMM].lines, s[HMM].hold)], [V.title(V.parse(bare), HMM, []), V.parse(bare).stocks[HMM].lines]);
   const src = ['levels.js', 'stock.js', 'index.html'].map((f) => require('fs').readFileSync(__dirname + '/../docs/stock/' + f, 'utf8')).join('');
   ok('화면은 시험용 데이터를 쓰지 않음', !/levels.sample|raw\.githubusercontent/.test(src));
+}
+// 이어지는 추세. 사라는 신호가 아니고 기준 저점은 손절가가 아니다
+{
+  const raw = () => JSON.parse(JSON.stringify(require('./levels_sample.json'))), p = V.parse(raw()), s = p.stocks, HL = '204320', LG = '064400', AN = '053800', SI = '036710', BI = '126340', KA = '003490', SU = '236200', HMM = '011200';
+  same('trend를 읽음', [s[HL].trend, s[SI].trend.vol], [{state: '진행', date: '2026-12-21', days: 2, setup: '플래그', pivot: 43050, gain: 5.9, base: 29750, vol: ''}, '마름']);
+  ok('trend가 없으면 null, hold와 따로', s[HMM].trend === null && s[HL].hold === null && s[BI].hold && s[BI].trend);
+  const t0 = raw().stocks[HL].trend, odd = (t) => { const j = raw(); j.stocks[HL].trend = t; return V.parse(j); }, head = (t) => V.trendHead(odd(t), HL);
+  ok('모르는 state·망가진 trend는 없는 것으로', [null, 3, 'x', [], {}, {...t0, state: '끝'}, {...t0, date: '어제'}, {...t0, date: undefined}, {...t0, pivot: 0}, {...t0, pivot: 'x'}].every((t) => odd(t).stocks[HL].trend === null && head(t) === null));
+  same('빠진 칸은 빼고 보여 줌', head({...t0, setup: 3, days: null, gain: 'x', base: null, vol: '모름'}), '이어지는 추세 · 12/21 시작 · 진행');
+  same('기준 저점이 없으면 선도 없음', V.trendLines(odd({...t0, base: -1}).stocks[HL].trend, {trend: 1}).map((x) => x.label), ['추세 시작']);
+  // 머리 줄
+  same('머리 줄', [HL, SI, BI, AN, LG].map((c) => V.trendHead(p, c)), ['이어지는 추세 · 12/21 플래그 돌파 · 2일째 · +5.9% · 진행', '이어지는 추세 · 11/11 EP 당일 · 30일째 · +49.9% · 진행 · 거래량 마름', '이어지는 추세 · 9/16 EP 당일 · 66일째 · +34.9% · 쉬는 중', '이어지는 추세 · 9/22 2단계 돌파 · 62일째 · +404.3% · 진행', '이어지는 추세 · 12/3 55일 신고가 돌파 · 14일째 · +18.2% · 진행']);
+  ok('거래량 다시 붙음, 돌파가 이미 있으면 한 번만', head({...t0, vol: '다시 붙음', setup: 'VCP 돌파'}) === '이어지는 추세 · 12/21 VCP 돌파 · 2일째 · +5.9% · 진행 · 거래량 다시 붙음');
+  same('머리 줄 없음', [V.trendHead(p, HMM), V.trendHead(p, '999999'), V.trendHead(null, HL)], [null, null, null]);
+  // 선
+  const on = {hold: 1, r2: 0, trend: 1}, [st, ba] = V.trendLines(s[HL].trend, on);
+  same('시작 가격과 기준 저점', [[st.label, st.price], [ba.label, ba.price]], [['추세 시작', 43050], ['추세 기준 저점', 29750]]);
+  same('끄면 없음, trend가 없어도 없음', [V.trendLines(s[HL].trend, {hold: 1}), V.trendLines(null, on)], [[], []]);
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), gray = (c) => Math.max(...rgb(c)) - Math.min(...rgb(c));
+  ok('시작은 가는 실선, 기준 저점은 회색 점선에 흐린 글자', st.dash.length === 0 && st.width <= 1 && ba.dash.length === 2 && ba.dim === true && gray(ba.color) < 20);
+  ok('빨강·초록·주황을 쓰지 않고 채우지 않음', [st, ba].every((x) => !x.fill && gray(x.color) < 60 && rgb(x.color)[0] <= rgb(x.color)[2] + 20));
+  const all = JSON.stringify(Object.keys(s).map((c) => [V.trendHead(p, c), V.trendLines(s[c].trend, on), s[c].trend && V.trendMark(s[c].trend)]));
+  ok('매수·손절·목표라는 말이 없음', !/매수|매도|손절|목표|진입|사기|2R/.test(all));
+  ok('추세를 켜도 오늘 손절은 그대로', V.today(s[SI].lines, s[SI].hold).some((x) => x.kind === 'stop'));
+  // 구간: at = 시작한 봉(없으면 -1), from = 바탕이 시작하는 봉
+  const sp = (t, tf, q = s[HL].trend) => { const r = V.trendSpan(t, tf, q); return [r.from, r.at]; };
+  same('일봉', sp([20261218, 20261221, 20261222], 'd'), [1, 1]);
+  same('시작한 날이 받은 봉보다 앞이면 처음부터, 표시는 없음', [sp([20261222, 20261223], 'd'), sp([202612221000, 202612221030], 'i30')], [[0, -1], [0, -1]]);
+  same('거래가 없던 날이면 다음 봉부터', sp([20261218, 20261222], 'd'), [1, -1]);
+  same('분봉·시간봉', sp([2026121813, 2026122109, 2026122113], 'h4'), [1, 1]);
+  same('주봉·월봉', [sp([20261214, 20261221], 'w'), sp([202611, 202612], 'm'), sp([20260914, 20260921, 20260928], 'w', s[AN].trend)], [[1, 1], [1, 1], [1, 1]]);
+  same('차트가 시작한 날보다 옛것이거나 trend가 없으면 없음', [sp([20261217, 20261218], 'd'), sp([], 'd'), sp([20261221], 'd', null)], [[-1, -1], [-1, -1], [-1, -1]]);
+  // 종목 목록
+  const g = V.groups(p);
+  same('등급이 이어지는 추세인 종목만 관심 아래에', [g[3], g.flatMap((x) => x[1]).filter((c) => c === AN).length], [['이어지는 추세', [HL]], 1]);
+  same('목록 글자와 등급 표시', [V.trendMark(s[HL].trend), V.badge(s[HL])], ['2일째 · +5.9%', '이어지는 추세']);
+  ok('넘기는 순서에 들어감', V.order([], p, []).includes(HL) && V.order([], p, []).indexOf(HL) < V.order([], p, []).indexOf(HMM));
+  const bare = raw(); for (const c in bare.stocks) { delete bare.stocks[c].hold; delete bare.stocks[c].trend; } delete bare.stocks[HL]; delete bare.stocks[BI];
+  same('칸도 새 등급도 없으면 묶음은 예전 그대로', V.groups(V.parse(bare)).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
 }
 // 7. 받기: 페이지당 한 번, 실패해도 던지지 않음
 (async () => {
