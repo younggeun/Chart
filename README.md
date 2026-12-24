@@ -11,4 +11,6 @@
 - `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data`로 받고 (11분쯤, `--index`를 붙이면 코스피200·코스닥150만), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
 - `.github/workflows/data.yml` 평일 국장 마감 뒤(예약이 빠질 때를 대비해 세 번 걸고 한 번만 받음)와 미장 마감 뒤에 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포
 
+이어서 작업할 때는 `HANDOFF.md`부터. 지금 상태, 남은 확인, 조심할 것이 있음
+
 로컬에서 보기: `python3 -m http.server -d docs` 후 http://localhost:8000
