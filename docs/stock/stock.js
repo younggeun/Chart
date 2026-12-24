@@ -70,10 +70,10 @@
   };
   const compute = () => {
     const {h, l, c} = B;
-    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1])};
+    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1], 2)};   // 구간은 현재가 위아래로 가까운 것만: FVG 둘씩, 오더블록 하나씩
     I.vr = C.volRatio(B.v, B.t, F ? 0 : mins(S.tf) ? 10000 : intra(S.tf) ? 100 : 0);   // 같은 시각끼리 비교
     I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
-    I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 2);
+    I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 1);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
     I.code = D.code; I.h4 = LV ? LV.h4(D.h4) : [];
     setFib();
@@ -363,28 +363,33 @@
     }
     // FVG·오더블록 테두리와 이름
     g.textAlign = 'right'; g.font = '700 10px ' + css.font;
-    const names = [];
+    const names = [], fibw = 118, put = LV ? LV.spread(lvs.map((q) => q.y), 16, 52, mh - 9) : [];   // put: 레벨 라벨 자리
+    // 이름이 비켜야 하는 곳: 위쪽 단추, 레벨 라벨, 피보나치 글자, 먼저 쓴 이름. 구간 안에서 자리를 찾고 없으면 테두리만 남긴다
+    const taken = [{x0: pw - 14 - (zones.length ? $('.tools').offsetWidth : 0), x1: pw, y0: 0, y1: 48}, ...lvs.map((q, k) => ({x0: pw - q.w - 5, x1: pw, y0: put[k] - 8, y1: put[k] + 8})), ...fibs.map((q) => ({x0: 0, x1: fibw, y0: q.y - 7, y1: q.y + 7}))];
     const word = (t, px, py, col) => { const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(px - w - 3, py - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = col; g.fillText(t, px, py + 0.5); };
     for (const q of zones) {
       if (q.y1 > mh || q.y1 + q.h < 0) continue;
       g.strokeStyle = q.col; g.lineWidth = 1.2; g.globalAlpha = 0.9; g.setLineDash(q.dash);
       line(q.x0, q.y1, q.x1, q.y1); line(q.x0, q.y1 + q.h, q.x1, q.y1 + q.h); g.setLineDash([]); g.globalAlpha = 1;
-      const yy = Math.max(8, Math.min(mh - 8, q.y1 + q.h / 2));
-      if (names.some((m) => m.n === q.name && Math.abs(m.y - yy) < 14 && Math.abs(m.x - q.x1) < 32)) continue;   // 붙은 구간은 이름을 한 번만
       if (q.x1 < 34) continue;
-      const px = names.some((m) => Math.abs(m.y - yy) < 12 && Math.abs(m.x - q.x1) < 32) ? q.x1 - 36 : q.x1 - 6;
-      names.push({n: q.name, x: q.x1, y: yy}); word(q.name, px, yy, q.col);
+      const w = g.measureText(q.name).width, y0 = Math.max(0, q.y1), y9 = Math.min(mh, q.y1 + q.h), ys = [(y0 + y9) / 2, y0 + 7, y9 - 7, y0 - 8, y9 + 8].filter((v) => v > 7 && v < mh - 7);
+      if (names.some((m) => m.n === q.name && Math.abs(m.y - ys[0]) < 14 && Math.abs(m.x - q.x1) < 32)) continue;   // 붙은 구간은 이름을 한 번만
+      const xs = [q.x1 - 6, ...taken.map((t) => t.x0 - 6).filter((v) => v < q.x1 - 6 && v - w > q.x0).sort((m, n) => n - m)];
+      let at = null;
+      for (const px of xs) { const yy = ys.find((v) => !taken.some((t) => px - w - 3 < t.x1 && px + 3 > t.x0 && v - 6 < t.y1 && v + 6 > t.y0)); if (yy !== undefined) { at = [px, yy]; break; } }
+      if (!at) continue;
+      names.push({n: q.name, x: q.x1, y: at[1]}); taken.push({x0: at[0] - w - 3, x1: at[0] + 3, y0: at[1] - 6, y1: at[1] + 6}); word(q.name, ...at, q.col);
     }
     // BOS·CHoCH: 깨진 고점·저점에서 깬 봉까지
     if (S.on.bos) {
-      g.textAlign = 'right'; const put = [];
+      g.textAlign = 'right';
       for (const e of [...I.ev].reverse()) {
         const x1 = x(e.from), x2 = x(e.i), yy = Math.round(y(e.p)) + 0.5, col = e.up ? css.up : css.dn;
         if (x2 < 0 || x1 > pw || yy < 0 || yy > mh) continue;
         g.strokeStyle = col; g.lineWidth = e.turn ? 2 : 1.3; g.setLineDash(e.turn ? [] : [4, 3]); line(x1, yy, x2, yy); g.setLineDash([]);
         const t = e.turn ? 'CHoCH' : 'BOS', w = g.measureText(t).width, c = Math.min(pw - 4, Math.max(w + 4, (x1 + x2 + w) / 2)), ty = yy + (e.up ? -9 : 9);
-        if (put.some((m) => Math.abs(m.y - ty) < 12 && m.x - m.w - 6 < c && c - w - 6 < m.x)) continue;
-        put.push({x: c, y: ty, w}); word(t, c, ty, col);
+        if (taken.some((m) => m.y0 - 6 < ty && ty < m.y1 + 6 && m.x0 - 3 < c && c - w - 3 < m.x1)) continue;
+        taken.push({x0: c - w - 3, x1: c + 3, y0: ty - 6, y1: ty + 6}); word(t, c, ty, col);
       }
     }
     g.lineWidth = 1; g.font = '11px ' + css.font;
@@ -409,7 +414,6 @@
     for (const q of vps) { const yy = Math.max(q.y - 7, vy + 12); vy = yy; const w = g.measureText(q.name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(pw - w - 7, yy - 6, w + 5, 12); g.globalAlpha = 1; g.fillStyle = css.vp; g.fillText(q.name, pw - 4, yy); }
     // 레벨 라벨: 선 오른쪽 끝. 겹치면 위아래로 밀고 제자리와 선으로 잇는다. 위쪽 단추 자리는 비운다
     g.font = LVFONT + css.font; g.textAlign = 'left'; g.lineWidth = 1;
-    const put = LV ? LV.spread(lvs.map((q) => q.y), 16, 52, mh - 9) : [];
     lvs.forEach((q, k) => { const x0 = pw - q.w - 3; g.strokeStyle = q.color; if (Math.abs(put[k] - q.y) > 1) line(x0 - 10, q.y, x0, put[k]); });
     lvs.forEach((q, k) => {
       const yy = put[k], x0 = pw - q.w - 3;
@@ -602,14 +606,30 @@
 
   // ---------- 지표 창 ----------
   const press = (b, v) => b.setAttribute('aria-pressed', !!v);
+  /* 지표 묶음. 한 번 누르면 지표만 바뀌고 봉·파동 크기·눈금은 그대로다.
+     직접 고른 조합은 '내 설정에 저장'을 눌러 남긴다. 묶음이 생기기 전에 쓰던 조합은 처음 한 번 저절로 남긴다 */
+  const NOMA = {5: 0, 10: 0, 20: 0, 50: 0, 200: 0}, OFF = Object.fromEntries(Object.keys(DEF.on).map((k) => [k, 0])), LVOFF = Object.fromEntries([...$$('[data-tf]')].map((b) => [b.dataset.tf, {P: 0, H4: 0, D: 0, W: 0, M: 0}]));
+  const SETS = {
+    base: {ma: DEF.ma, on: {...OFF, vol: 1}, subs: ['rsi'], lv: LVOFF},
+    lv: {ma: DEF.ma, on: {...OFF, vol: 1}, subs: [], lv: {}},
+    fib: {ma: NOMA, on: {...OFF, fib: 1, zz: 1, vol: 1}, subs: [], lv: LVOFF},
+    ict: {ma: NOMA, on: {...OFF, bos: 1, ob: 1, fvg: 1}, subs: [], lv: LVOFF},
+  };
+  const combo = () => clone({ma: S.ma, on: S.on, subs: S.subs, lv: S.lv});
+  // 같은 조합인지는 켜진 것끼리 견준다. 레벨은 봉마다 기본으로 켜지는 것까지 따진다
+  const sign = (q) => JSON.stringify([MAS.map((n) => !!q.ma[n]), Object.keys(OFF).map((k) => !!q.on[k]), [...q.subs].sort(), LV ? Object.keys(LVOFF).map((tf) => { const v = {...LV.defaults(tf), ...q.lv[tf]}; return ['P', 'H4', 'D', 'W', 'M'].map((k) => !!v[k]); }) : 0]);
+  const setNow = () => { const k = sign(S); return Object.keys(SETS).find((n) => $(`[data-set=${n}]`) && sign(SETS[n]) === k) || (S.mine && sign(S.mine) === k ? 'mine' : ''); };
+  if (!S.mine && !setNow()) { S.mine = combo(); save(KEY + '.set', S); }
   const panel = () => {
     $$('[data-tf]').forEach((b) => { press(b, b.dataset.tf === S.tf); const x = D && D[b.dataset.tf]; b.disabled = !!x && !x.t.length; });
-    $$('[data-ma]').forEach((b) => { press(b, S.ma[b.dataset.ma]); b.style.setProperty('--c', `var(--ma${b.dataset.ma})`); b.disabled = b.dataset.ma === '5' && S.tf !== 'd'; });
+    $$('[data-ma]').forEach((b) => { press(b, S.ma[b.dataset.ma]); b.style.setProperty('--c', `var(--ma${b.dataset.ma})`); b.hidden = b.dataset.ma === '5' && S.tf !== 'd'; });   // 5일선은 일봉에만 그린다
     $$('[data-on]').forEach((b) => press(b, S.on[b.dataset.on]));
     $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
     $$('[data-sub]').forEach((b) => press(b, S.subs.includes(b.dataset.sub)));
     $$('[data-lv]').forEach((b) => press(b, lvOn()[b.dataset.lv]));
     press($('[data-log]'), S.log[S.tf]);
+    const on = setNow(); $$('[data-set]').forEach((b) => { press(b, b.dataset.set === on); b.disabled = b.dataset.set === 'mine' && !S.mine; });
+    $('#keep').hidden = !!on || !(MAS.some((n) => S.ma[n]) || Object.values(S.on).some(Boolean) || S.subs.length || (LV && Object.values(lvOn()).some(Boolean)));
   };
   const changed = (re) => { save(KEY + '.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
   $$('[data-tf]').forEach((b) => { b.onclick = () => { if (D) setTf(b.dataset.tf); }; });
@@ -619,11 +639,32 @@
   $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; S.subs = S.subs.includes(k) ? S.subs.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
   $$('[data-lv]').forEach((b) => { b.onclick = () => { const k = b.dataset.lv; S.lv[S.tf] = {...S.lv[S.tf], [k]: lvOn()[k] ? 0 : 1}; changed(); }; });
   $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
+  $$('[data-set]').forEach((b) => { b.onclick = () => { const q = b.dataset.set === 'mine' ? S.mine : SETS[b.dataset.set]; if (q) { Object.assign(S, clone(q)); changed(true); } }; });
   $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; changed(); };
+  $('#keep').onclick = () => { S.mine = combo(); save(KEY + '.set', S); panel(); };
   $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
-  const sheet = (on) => { $('#sheet').hidden = !on; $('#ind').setAttribute('aria-expanded', on); };
+  const more = (on) => { $('#more').hidden = $('#reset').hidden = !on; $('#unfold').textContent = on ? '접기' : '더 보기'; $('#unfold').setAttribute('aria-expanded', on); $('#sheet').scrollTop = 0; };
+  const sheet = (on) => { if (on && $('#sheet').hidden) more(false); $('#sheet').hidden = !on; $('#sheet').style.transform = ''; $('#ind').setAttribute('aria-expanded', on); };
   $('#ind').onclick = () => sheet($('#sheet').hidden);
   $('#done').onclick = () => sheet(false);
+  $('#unfold').onclick = () => more($('#more').hidden);
+  {   // 차트를 톡 누르거나 창을 아래로 밀면 닫힌다. 차트를 끌어 옮기는 동안에는 열어 둔다
+    let tap = null, pull = null, slid = 0; const box = $('#sheet');
+    $('#stage').addEventListener('pointerdown', (e) => { tap = !box.hidden && e.isPrimary && !e.target.closest('button') ? {x: e.clientX, y: e.clientY, t: e.timeStamp} : null; });
+    $('#stage').addEventListener('pointerup', (e) => { if (tap && e.isPrimary && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && e.timeStamp - tap.t < 300) sheet(false); tap = null; });
+    box.addEventListener('pointerdown', (e) => { pull = e.isPrimary && e.pointerType !== 'mouse' && ($('#more').hidden || e.target.closest('.grab,.sets')) ? {y: e.clientY, x: e.clientX, t: e.timeStamp, on: false} : null; });
+    box.addEventListener('pointermove', (e) => {
+      if (!pull || !e.isPrimary) return; const dy = e.clientY - pull.y;
+      if (!pull.on) { if (dy < 8 || dy < Math.abs(e.clientX - pull.x)) return; pull.on = true; box.setPointerCapture(e.pointerId); }
+      box.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    });
+    const end = (e) => {
+      const q = pull; if (!q || !e.isPrimary) return; pull = null; if (!q.on) return; slid = e.timeStamp;
+      const dy = e.clientY - q.y; if (e.type === 'pointerup' && (dy > 70 || (dy > 25 && dy / (e.timeStamp - q.t) > 0.4))) sheet(false); else box.style.transform = '';
+    };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('click', (e) => { if (slid && e.timeStamp - slid < 350) { e.stopPropagation(); e.preventDefault(); } slid = 0; }, true);   // 밀다가 버튼이 눌리지 않게
+  }
 
   // ---------- 종목 찾기 ----------
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';

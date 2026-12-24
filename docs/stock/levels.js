@@ -64,7 +64,7 @@
   // days: 차트 일봉의 날짜들
   const title = (doc, code, days) => {
     const s = doc && doc.stocks[code];
-    if (!s) return {main: '', date: '레벨 없음'};
+    if (!s) return {main: '', date: '스크리너 레벨 없음'};
     const [, m, d] = doc.date.split('-');
     return {
       main: [s.tier + (s.rank ? ` ${s.rank}위` : ''), s.setup_name, s.why === s.setup_name ? '' : s.why].filter(Boolean).join(' · '),
