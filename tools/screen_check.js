@@ -56,8 +56,9 @@ const run = async (name, dev, page, act, set = {}) => {
     return r.abort();
   });
   await p.routeWebSocket(/^wss:/, () => {});
-  await p.addInitScript(() => {   // 캔버스에 쓴 글자를 모아 둔다. 그릴 때마다 지우고 새로 모은다
-    const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.clearRect; window.__t = [];
+  await p.addInitScript(() => {   // 캔버스에 쓴 글자를 모아 둔다. 바탕을 새로 칠할 때마다 비워서 마지막 화면만 남긴다(옆 종목 미리보기도 같은 캔버스에 잠깐 그려진다)
+    const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.fillRect; window.__t = [];
+    P.fillRect = function (x, y, w, h) { if (this.canvas.id === 'cv' && !x && !y && w >= this.canvas.clientWidth && h >= this.canvas.clientHeight) window.__t = []; return c.call(this, x, y, w, h); };
     P.fillText = function (t, ...a) { if (this.canvas.id === 'cv') { window.__t.push(String(t)); if (window.__t.length > 3000) window.__t.splice(0, 1500); } return f.call(this, t, ...a); };
   });
   const o = {
