@@ -3,6 +3,7 @@
   const F = window.Feed || null, KEY = F ? 'fut' : 'stock';
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const LV = F ? null : window.Levels || null;   // 스크리너 레벨 가로선은 국내 주식만
+  const CMP = F ? null : window.Compare || null;   // 다른 종목과 비교도 국내 주식만
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
   const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, hold: 1, r2: 0, trend: 1, flow: 1, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
@@ -29,7 +30,7 @@
   };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'cmp1', 'cmp2', 'cmp3', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -129,6 +130,7 @@
     S.tf = tf; save(KEY + '.set', S);
     B = D[tf]; cross = null; compute(); home(); panel(); head(); renderList();
     if (F) F.watch(d, tf);
+    cmpLoad();
     warm();
   };
 
@@ -192,6 +194,18 @@
   };
   const maOn = () => MAS.filter((n) => S.ma[n] && (n !== 5 || S.tf === 'd'));
 
+  // ---------- 비교 ----------
+  const cmpOn = () => !!CMP && CMP.shows(S.tf);
+  const subsNow = () => (cmpOn() ? S.subs.slice(-1) : S.subs);   // 아래 칸은 둘까지. 비교가 켜지면 보조지표는 마지막에 고른 하나만 보이고, 끄면 돌아온다
+  const panes = () => (cmpOn() && H < 360 ? [] : subsNow());   // 좁은 폰이나 눕힌 폰은 보조지표 칸을 비워 캔들을 살린다
+  const nameOf = (code) => (list.find((v) => v[0] === code) || [])[1];
+  const cmpLoad = () => {
+    if (!CMP || !D) return;
+    const watch = () => CMP.watch(S.tf, D.code, () => { if (B && view) draw(); });
+    CMP.load(S.tf, D.code, grab, (c) => fetchJson(`data/${c}.h1.json.gz`), () => { cmpRow(); draw(); watch(); }); watch();
+  };
+  const cmpDay = (t, year) => { const p = day(t); return !year && S.tf !== 'm' && p.slice(0, 4) === String(B.t[B.t.length - 1]).slice(0, 4) ? p.slice(5).replace('.', '/') : p.slice(2).replace('.', '/').replace('.', '/'); };
+
   // ---------- 화면 좌표 ----------
   const cv = $('#cv'), g = cv.getContext('2d');
   let W = 0, H = 0, L = null;
@@ -203,8 +217,9 @@
   const layout = () => {
     g.font = '11px ' + css.font;
     const axis = Math.ceil(g.measureText(comma(Math.max(...B.h.slice(-260)) * 1.05)).width) + 12;
-    const time = 20, subs = S.subs.length, sh = subs ? Math.max(48, Math.min(120, Math.round((H - time) * (subs === 1 ? 0.22 : 0.18)))) : 0;
-    L = {pw: W - axis, axis, mh: H - time - sh * subs, sh, time};
+    const time = 20, subs = panes().length + (cmpOn() ? 1 : 0), sh = subs ? Math.max(48, Math.min(120, Math.round((H - time) * (subs === 1 ? 0.22 : 0.18)))) : 0;
+    const ch = cmpOn() ? Math.max(sh, Math.min(210, Math.round((H - time) * 0.31) + (W < 480 ? 12 * (CMP.codes().length - 1) : 0))) : 0;   // 비교 칸은 선이 넷까지라 더 높게
+    L = {pw: W - axis, axis, mh: H - time - sh * panes().length - ch, sh, ch, time};
     levelLines();
     $('#stage').style.setProperty('--axis', axis + 'px');
   };
@@ -462,7 +477,7 @@
       if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
       const i = cross ? cross.i : N - 1, t = C.volWord(B.v[i], I.vr[i], i === N - 1 && partial()), free = (r) => !taken.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
       g.font = '11px ' + css.font; g.textAlign = 'left';
-      const w = g.measureText(t).width, yy = mh - mh * 0.12 - 19, at = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).filter((v) => v > 7 && v + w < pw - 4).sort((m, n) => m - n)].find((v) => free({x0: v - 3, x1: v + w + 3, y0: yy - 6, y1: yy + 6})) || 7;
+      const w = g.measureText(t).width, yy = mh - mh * 0.12 - 19, at = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).sort((m, n) => m - n)].filter((v) => v >= 7 && v + w < pw - 4).find((v) => free({x0: v - 3, x1: v + w + 3, y0: yy - 6, y1: yy + 6})) || 7;
       g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(t, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
       g.font = '600 10px ' + css.font; g.textAlign = 'center';
       for (const k of C.volPeaks(I.vr, from, to)) {
@@ -502,8 +517,9 @@
 
     // 아래 칸
     const ci = cross ? cross.i : N - 1;
-    S.subs.forEach((k, s) => {
-      const y0 = mh + s * sh, t0 = y0 + 18, b0 = y0 + sh - 5;
+    if (L.ch) CMP.paint({g, css, x, B, I, D, tf: S.tf, log, from: Math.min(N - 1, Math.max(0, Math.ceil(iRaw(0)))), to: Math.max(0, Math.min(N - 1, Math.floor(iRaw(pw)))), cross, y0: mh, h: L.ch, W, pw, name: nameOf, short: cmpDay});
+    panes().forEach((k, s) => {
+      const y0 = mh + L.ch + s * sh, t0 = y0 + 18, b0 = y0 + sh - 5;
       g.strokeStyle = css.line; g.lineWidth = 1; line(0, y0 + 0.5, W, y0 + 0.5);
       let mn, mx, marks = [], name;
       if (k === 'rsi') { mn = 10; mx = 90; marks = [30, 50, 70]; name = `RSI 14   ${I.rsi[ci] == null ? '—' : I.rsi[ci].toFixed(1)}`; }
@@ -676,24 +692,42 @@
     $$('[data-ma]').forEach((b) => { press(b, S.ma[b.dataset.ma]); b.style.setProperty('--c', `var(--ma${b.dataset.ma})`); b.hidden = b.dataset.ma === '5' && S.tf !== 'd'; });   // 5일선은 일봉에만 그린다
     $$('[data-on]').forEach((b) => press(b, S.on[b.dataset.on]));
     $$('[data-zz]').forEach((b) => press(b, S.zz === b.dataset.zz));
-    $$('[data-sub]').forEach((b) => press(b, S.subs.includes(b.dataset.sub)));
+    $$('[data-sub]').forEach((b) => press(b, subsNow().includes(b.dataset.sub)));
     $$('[data-lv]').forEach((b) => press(b, lvOn()[b.dataset.lv]));
     $$('[data-hold]').forEach((b) => press(b, S[b.dataset.hold]));
     press($('[data-log]'), S.log[S.tf]);
+    cmpRow();
     const on = setNow(); $$('[data-set]').forEach((b) => { press(b, b.dataset.set === on); b.disabled = b.dataset.set === 'mine' && !S.mine; });
     $('#keep').hidden = !!on || !(MAS.some((n) => S.ma[n]) || Object.values(S.on).some(Boolean) || S.subs.length || (LV && Object.values(lvOn()).some(Boolean)));
   };
+  const cmpRow = () => {   // 지표 창의 비교 줄: 켜고 끄기, 고른 종목, 추가
+    if (!CMP) return;
+    const box = $('#cmps'), a = CMP.codes(); box.replaceChildren();
+    const btn = (t, f, label) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; if (label) b.setAttribute('aria-label', label); return b; };
+    if (a.length) { const b = btn('보기', () => { CMP.toggle(); cmpDo(); }); press(b, CMP.P.on); box.append(b); }
+    CMP.P.codes.forEach((c, i) => {
+      if (!c) return;
+      const w = document.createElement('span'), n = document.createElement('span'), nm = nameOf(c) || c, bad = CMP.failed(c, S.tf); w.className = 'pick'; w.style.setProperty('--c', `var(--cmp${i + 1})`);
+      n.textContent = nm; w.append(n);
+      if (D && D.code === c) { const e = document.createElement('small'); e.textContent = '보는 중'; w.append(e); }
+      else if (bad) w.append(btn('다시', cmpDo, nm + ' 다시 받기'));
+      w.append(btn('✕', () => { CMP.remove(c); cmpDo(); }, nm + ' 비교에서 빼기')); box.append(w);
+    });
+    box.append(btn(a.length ? '+ 추가' : '+ 비교 추가', () => { sheet(false); picking = true; $('#find').classList.add('open'); $('#q').value = ''; renderList(); $('#q').focus(); }));
+    if (mins(S.tf) && a.length) { const e = document.createElement('small'); e.textContent = '5분·30분봉에서는 안 보여요'; box.append(e); }
+  };
+  const cmpDo = () => { cmpLoad(); panel(); if (B && view) draw(); };
   const changed = (re) => { save(KEY + '.set', S); panel(); if (B) { if (re) { compute(); summary(); } $('#refib').hidden = !(I.fib && I.fib.manual && S.on.fib); draw(); } };
   $$('[data-tf]').forEach((b) => { b.onclick = () => { if (D) setTf(b.dataset.tf); }; });
   $$('[data-ma]').forEach((b) => { b.onclick = () => { S.ma[b.dataset.ma] = S.ma[b.dataset.ma] ? 0 : 1; changed(); }; });
   $$('[data-on]').forEach((b) => { b.onclick = () => { S.on[b.dataset.on] = S.on[b.dataset.on] ? 0 : 1; changed(); }; });
   $$('[data-zz]').forEach((b) => { b.onclick = () => { S.zz = b.dataset.zz; changed(true); }; });
-  $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; S.subs = S.subs.includes(k) ? S.subs.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
+  $$('[data-sub]').forEach((b) => { b.onclick = () => { const k = b.dataset.sub; const a = subsNow(); S.subs = a.includes(k) ? a.filter((v) => v !== k) : [...S.subs, k].slice(-2); changed(); }; });
   $$('[data-lv]').forEach((b) => { b.onclick = () => { const k = b.dataset.lv; S.lv[S.tf] = {...S.lv[S.tf], [k]: lvOn()[k] ? 0 : 1}; changed(); }; });
   $$('[data-hold]').forEach((b) => { b.onclick = () => { const k = b.dataset.hold; S[k] = S[k] ? 0 : 1; changed(); }; });   // 지표 묶음과 따로 둔다
   $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
   $$('[data-set]').forEach((b) => { b.onclick = () => { const q = b.dataset.set === 'mine' ? S.mine : SETS[b.dataset.set]; if (q) { Object.assign(S, clone(q)); changed(true); } }; });
-  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; S.hold = S.r2 = S.trend = S.flow = 0; changed(); };
+  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; S.hold = S.r2 = S.trend = S.flow = 0; if (CMP) CMP.off(); changed(); };
   $('#keep').onclick = () => { S.mine = combo(); save(KEY + '.set', S); panel(); };
   $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
   const more = (on) => { $('#more').hidden = $('#reset').hidden = !on; $('#unfold').textContent = on ? '접기' : '더 보기'; $('#unfold').setAttribute('aria-expanded', on); $('#sheet').scrollTop = 0; };
@@ -723,12 +757,19 @@
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
   const unfold = new Set(['픽', '이어지는 픽', '관심', '흐름']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위는 접어 둔다
+  let picking = false;   // 비교할 종목을 고르는 중. 같은 찾기 화면을 쓴다
   const renderList = () => {
+    if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
     const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
     const by = new Map(list.map((v) => [v[0], v]));
     const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
       const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
       if (s && tier) c.textContent = tier === '이어지는 픽' && s.hold ? LV.holdMark(s.hold) : tier === '이어지는 추세' && s.trend ? LV.trendMark(s.trend) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '이어지는 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
+      if (picking) {
+        const me = D && D.code === v[0], on = CMP.has(v[0]); if (me || on) c.textContent = me ? '지금 보는 종목' : '✓ 비교 중'; b.append(c); press(b, on); b.disabled = me && !on;
+        b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
+        box.append(b); return;
+      }
       b.append(c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
     const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach((v) => item(v)); };
     const tiers = () => LV.groups(levels).forEach(([t, codes], i) => {
@@ -737,15 +778,17 @@
       b.onclick = () => { const y = box.scrollTop; if (on) unfold.delete(t); else unfold.add(t); renderList(); box.scrollTop = y; };
       h.append(b); box.append(h); if (on) a.forEach((v) => item(v, t));
     });
+    if (!q && picking) { const top = new Set([...CMP.codes(), ...CMP.INDEX]), get = (a) => a.map((c) => by.get(c)).filter(Boolean); part('비교 중', get(CMP.codes())); part('지수를 따라가는 ETF', get(CMP.INDEX.filter((c) => !CMP.has(c)))); part('즐겨찾기', get(fav.filter((c) => !top.has(c)))); part('최근 본 종목', get(recent.filter((c) => !top.has(c) && !fav.includes(c)))); part('시가총액 순', list.filter((v) => !v[3] && !top.has(v[0])).slice(0, 30)); return; }
     if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
     const isCho = /^[ㄱ-ㅎ]+$/.test(q);
     const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
     hit.forEach((r) => item(r.v));
     if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.' + (scope ? ` 지금은 ${scope} 종목만 있어요.` : ''); box.append(p); }
   };
-  const closeFind = () => { $('#find').classList.remove('open'); $('#q').blur(); };
+  const closeFind = () => { $('#find').classList.remove('open'); $('#q').blur(); if (picking) { picking = false; $('#q').value = ''; renderList(); } };
   $('#name').onclick = () => { sheet(false); $('#find').classList.add('open'); renderList(); if (!F) $('#q').focus(); };
   $('#find-x').onclick = closeFind;
+  if (CMP) $('#pick-x').onclick = closeFind;
   $('#q').oninput = renderList;
   $('#q').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = $('#list .it'); if (b) b.click(); } };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeFind(); sheet(false); if (want) $('#full').click(); } });
@@ -798,7 +841,7 @@
     };
     // 머무는 동안 양옆 화면을 미리 그려 둔다. 설정·크기·밝기가 바뀌었거나 1분이 지났으면 다시 그린다
     const kept = new Map();
-    const mark = (code) => JSON.stringify([code, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)]]);
+    const mark = (code) => JSON.stringify([code, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state()]);
     const fresh = (code) => { const k = kept.get(code); return !!k && k.key === mark(code) && Date.now() - k.at < 60000; };
     const forget = (code) => { const k = kept.get(code); if (k) { kept.delete(code); drop(k); } };
     const keep = (code) => { if (fresh(code)) return; forget(code); const k = {code, els: [], key: mark(code), at: Date.now()}; if (real(k)) kept.set(code, k); };

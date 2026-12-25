@@ -1,6 +1,6 @@
-:root{color-scheme:light;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--uph:#faf9f5;--dnh:#faf9f5;--obu:#a84a00;--obd:#5236c4;--f0:#77736a;--f236:#c8453b;--f382:#c96a00;--f5:#2f8a3e;--f618:#00848f;--f786:#3a62c9;--f1:#77736a;--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;
+:root{color-scheme:light;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--uph:#faf9f5;--dnh:#faf9f5;--obu:#a84a00;--obd:#5236c4;--f0:#77736a;--f236:#c8453b;--f382:#c96a00;--f5:#2f8a3e;--f618:#00848f;--f786:#3a62c9;--f1:#77736a;--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;--cmp1:#9c1583;--cmp2:#96690f;--cmp3:#1a9cc0;
   --font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
-:root[data-theme=dark]{color-scheme:dark;--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--uph:#ffe3e0;--dnh:#dbe8ff;--obu:#ffa05c;--obd:#a994ff;--f0:#a19d93;--f236:#f27a70;--f382:#f5a04a;--f5:#74cc7f;--f618:#3fc8d4;--f786:#86a6f7;--f1:#a19d93;--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e}
+:root[data-theme=dark]{color-scheme:dark;--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--uph:#ffe3e0;--dnh:#dbe8ff;--obu:#ffa05c;--obd:#a994ff;--f0:#a19d93;--f236:#f27a70;--f382:#f5a04a;--f5:#74cc7f;--f618:#3fc8d4;--f786:#86a6f7;--f1:#a19d93;--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e;--cmp1:#c840a4;--cmp2:#a98420;--cmp3:#20abd0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -128,3 +128,13 @@ body.full #menu{display:none}
 #menu{display:flex;flex:none;gap:18px;padding:0 14px;border-bottom:1px solid var(--line);order:-3}
 #menu a{padding:8px 0 6px;border-bottom:2px solid transparent;color:var(--mut);font-size:13.5px;font-weight:600;text-decoration:none}
 #menu a[aria-current]{color:var(--fg);border-color:var(--fg)}
+/* 비교 */
+.pick{display:inline-flex;align-items:center;height:36px;padding-left:10px;border:1px solid var(--line);border-radius:10px;font-size:13px;max-width:100%;min-width:0}
+.pick::before{content:"";flex:none;width:10px;height:3px;border-radius:2px;margin-right:6px;background:var(--c)}
+.pick>span{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick small{margin-left:6px;white-space:nowrap}
+.chips .pick button{flex:none;border:0;min-width:34px;height:34px;padding:0 6px;color:var(--mut)}
+#pickbar{display:flex;align-items:center;gap:8px;margin:0 14px 6px;font-weight:600}#pickbar span{flex:1}
+#pickbar button{height:34px;padding:0 13px;border-radius:10px;background:var(--fg);color:var(--bg);font-size:13.5px}
+#find.picking .it[aria-pressed=true]{background:var(--panel)}#find.picking .it[aria-pressed=true] small{color:var(--fg);font-weight:600}.it:disabled{opacity:.55;cursor:default}
+#sheet:has(#cmps):has(#more[hidden]){max-height:86dvh}
+@media (max-width:359px){.pick{padding-left:8px}.pick>span{max-width:110px}.chips .pick button{min-width:30px;padding:0 4px}}
