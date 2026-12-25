@@ -6,7 +6,8 @@ const DOCS = path.join(__dirname, '../docs'), FLOW = fs.readFileSync(path.join(_
 const {defaultBrowserType, ...PHONE} = devices['iPhone 13'], SMALL = {...PHONE, viewport: {width: 320, height: 568}}, PC = {viewport: {width: 1280, height: 800}, colorScheme: 'dark'};
 
 // ---------- 지어낸 국내 시세 ----------
-const LAST = 20261224, STOCKS = JSON.parse(FLOW).stocks, BOOST = {'064400': 1.2};   // 마지막 날 거래량이 평소의 몇 배인지
+const FLOW2 = fs.readFileSync(path.join(__dirname, 'flow_sample_2.json'), 'utf8');   // 1년 최고가와 강한 종목
+const LAST = 20261224, STOCKS = {...JSON.parse(FLOW).stocks, ...JSON.parse(FLOW2).stocks}, BOOST = {'064400': 1.2};   // 마지막 날 거래량이 평소의 몇 배인지
 const days = (n) => { const out = [], d = new Date(Date.UTC(2026, 11, 24)); while (out.length < n) { if (d.getUTCDay() % 6) out.unshift(+d.toISOString().slice(0, 10).replace(/-/g, '')); d.setUTCDate(d.getUTCDate() - 1); } return out; };
 const bars = (t, close, boost = 1, top = 0) => {
   const n = t.length, f = (i) => Math.round(close * (0.55 + 0.45 * i / (n - 1) + 0.06 * Math.sin((n - 1 - i) / 9)));
@@ -94,7 +95,7 @@ const TESTS = [
     ok('단추', n > 15, n); ok('다 켜도 그려짐', (await drawn(() => tf('w'))).length > 10);
   }],
   ['국내 찾기', PHONE, HOME + '437730', async ({p, ok, text, until}) => {
-    await p.click('#name'); const list = await text('list'); ok('흐름 묶음', /흐름 5 LG씨엔에스 오늘 돌파 안랩 지지 중 하이브 지지 중 삼현 지지 중 · 새로 HL만도 뚫었다 밀림 · 새로/.test(list), list);
+    await p.click('#name'); const list = await text('list'); ok('흐름 묶음', /흐름 5 오늘 돌파 1 LG씨엔에스 지지 중 3 뚫었다 밀림 1 (?!HL)/.test(list), list);
     for (const [q, name] of [['하이', '하이브'], ['ㅎㅇㅂ', '하이브'], ['0112', 'HMM']]) { await p.fill('#q', q); ok(q, (await text('list')).startsWith(name), await text('list')); }
     await p.fill('#q', '하이'); await p.click('.it'); ok('고르면 바뀜', await until(() => document.getElementById('nm').textContent === '하이브'));
   }],
@@ -129,6 +130,19 @@ const TESTS = [
     await p.reload(); await p.waitForTimeout(900); t = await drawn(() => tf('d')); ok('새로 열어도 남음', t.some((v) => v.startsWith('SQZMOM')) && t.some((v) => /^(HH|HL|LH|LL)\??$/.test(v)));
     for (const k of ['w', 'm', 'h4', 'h1']) ok(k, (await drawn(() => tf(k))).some((v) => v.startsWith('SQZMOM')));
   }],
+  ['1년 최고가', PHONE, HOME + '129920', async ({p, st, ok, text, tf, drawn, sheet}) => {
+    await sheet('[data-set=lv]'); let t = await drawn(() => tf('w')); ok('화면 안이면 이름표', t.includes('1년 최고가 14,200 +15.4%') && !t.some((v) => v.startsWith('↑')), t.filter((v) => /1년|돌파/.test(v))); ok('돌파선도 그대로', t.includes('돌파선 14,000 +13.8%'));
+    const far = async () => { await p.goto('about:blank'); await p.goto(base + HOME + '230240'); await p.waitForTimeout(900); return drawn(() => tf('d')); }, axis = (a) => a.filter((v) => /^[\d,]+$/.test(v)).join();
+    t = await far(); ok('멀면 위쪽 글자만', t.includes('↑ 1년 최고가 39,700 +155.3%') && !t.includes('1년 최고가 39,700 +155.3%'), t.filter((v) => /1년/.test(v)));
+    await sheet('[data-hold=flow]'); const u = await drawn(() => tf('d')); ok('끄면 없음', !u.some((v) => v.includes('1년 최고가'))); await sheet('[data-hold=flow]');
+    const j = JSON.parse(FLOW2); delete j.stocks['230240'].flow.year; st.level = JSON.stringify(j); const w = await far(); ok('세로 범위가 그대로', axis(w).length > 5 && axis(w) === axis(t), [axis(t), axis(w)]); ok('year가 없으면 없음', !w.some((v) => v.includes('1년')));
+  }, {level: FLOW2.replace('"year": 15350', '"year": 14200')}],   // 지어낸 봉에서 화면 안에 들어오는 값
+  ['강한 종목과 흐름 목록', PHONE, HOME + '036540', async ({p, ok, text}) => {
+    ok('머리 줄', /^강한 종목/.test(await text('flow')), await text('flow')); await p.click('#name');
+    let l = await text('list'); ok('접힘', /흐름 6 오늘 돌파 1 RFHIC 지지 중 2 뚫었다 밀림 1 강한 종목 2 (?!SFA)/.test(l) && !l.includes('이어지는 추세'), l.slice(0, 200));
+    await p.click('.fold:has-text("강한 종목")'); l = await text('list'); ok('펼침', /강한 종목 2 SFA반도체 미코/.test(l), l.slice(0, 200)); await p.click('.fold:has-text("흐름 6")'); l = await text('list'); ok('통째로 접힘', !l.includes('강한 종목'), l.slice(0, 200));
+  }, {level: FLOW2}],
+  ['모르는 상태와 등급', PHONE, HOME + '036540', async ({ok, text, tf, drawn}) => { ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10); ok('흐름 줄 없음', await text('flow') === null); }, {level: FLOW2.replace(/"강한 종목"/g, '"새 상태"').replace(/"다음 순위"/g, '"새 등급"')}],
   ['비교 고르기', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet, until}) => {
     await tf('d'); await p.click('#ind'); await p.click('#cmps button:has-text("비교 추가")');
     ok('보는 종목은 못 고름', await p.locator('.it:has-text("삼현")').first().isDisabled());

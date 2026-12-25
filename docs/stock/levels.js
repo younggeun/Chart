@@ -19,8 +19,9 @@
   const trending = (q) => (!q || !['진행', '쉬는 중'].includes(q.state) || !ymd(q.date) || !won(q.pivot) ? null
     : {state: q.state, date: q.date, days: num(q.days), setup: text(q.setup), pivot: q.pivot, gain: num(q.gain), base: won(q.base), vol: ['마름', '다시 붙음'].includes(q.vol) ? q.vol : ''});
   // 흐름: 거래량이 붙으며 크게 올랐고 아직 버티는 종목. 사라는 신호가 아니다. top은 60거래일 최고가, sup가 없으면 가까운 지지가 없는 것
-  const FLOW = '흐름', BROKE = '오늘 돌파', FSTATE = [BROKE, '뚫기 직전', '지지 중', '뚫었다 밀림'];   // 목록에 놓는 순서
-  const flowing = (q) => (!q || !FSTATE.includes(q.state) || !won(q.top) ? null : {state: q.state, top: q.top, fresh: q.new === true, sup: won(q.sup), src: text(q.sup_src)});
+  // 강한 종목: 흐름에는 안 걸렸지만 시장보다 강하고 추세가 살아 있는 것. year(1년 최고가)는 목표가가 아니라 위에 남은 벽이고, 돌파선보다 높을 때만 있다
+  const FLOW = '흐름', BROKE = '오늘 돌파', STRONG = '강한 종목', FSTATE = [BROKE, '뚫기 직전', '지지 중', '뚫었다 밀림', STRONG], ETC = '그 밖';   // 목록에 놓는 순서
+  const flowing = (q) => (!q || !FSTATE.includes(q.state) || !won(q.top) ? null : {state: q.state, top: q.top, fresh: q.new === true, sup: won(q.sup), src: text(q.sup_src), year: won(q.year) > q.top ? q.year : null});
   // 못 쓰는 파일이면 null
   const parse = (j) => {
     if (!j || typeof j !== 'object' || !j.stocks || typeof j.stocks !== 'object') return null;
@@ -130,7 +131,6 @@
     const at = entryAt(t, tf, q), d = q.date.replace(/-/g, '');
     return {from: at >= 0 ? at : t.findIndex((v) => String(v).slice(0, 8) >= d), at};
   };
-  const trendMark = (q) => [q.days === null ? '' : q.days + '일째', q.gain === null ? '' : signed(q.gain) + '%'].filter(Boolean).join(' · ');
 
   // ---------- 흐름 ----------
   // 오늘 돌파면 방금 뚫은 가격이 지지라서 '가까운 지지 없음'을 쓰지 않는다
@@ -138,17 +138,18 @@
   const flowHead = (doc, code, days = [], vols = []) => {
     const q = doc && doc.stocks[code] && doc.stocks[code].flow; if (!q) return null;
     const vol = vols[days.indexOf(+doc.date.replace(/\D/g, ''))];
-    return [FLOW, q.state, q.fresh && '새로', !q.sup && q.state !== BROKE && '가까운 지지 없음', vol && '거래량 ' + vol].filter(Boolean).join(' · ');
+    return [q.state === STRONG ? '' : FLOW, q.state, q.fresh && '새로', !q.sup && q.state !== BROKE && '가까운 지지 없음', vol && '거래량 ' + vol].filter(Boolean).join(' · ');
   };
   // now: 지금 가격. band: 가격 위아래로 칠할 폭
   const FLOWC = {top: '#5a56d6', sup: '#1D7F5F'};
   const flowLines = (q, on, now) => (q && on.flow ? [
     {...(q.state === BROKE ? {label: '지지', tail: '', color: FLOWC.sup} : {label: '돌파선', tail: ` ${signed((q.top / now - 1) * 100)}%`, color: FLOWC.top}), price: q.top, fill: true, width: 2.4, dash: [8, 4], flow: true},
     q.sup && {label: '지지', tail: q.src && ' · ' + q.src, price: q.sup, color: FLOWC.sup, fill: true, width: 0, dash: [], band: 0.015, flow: true},
+    q.year && {label: '1년 최고가', tail: ` ${signed((q.year / now - 1) * 100)}%`, price: q.year, color: '#8E8BD8', fill: false, width: 1.2, dash: [3, 5], flow: true, year: true},
   ].filter(Boolean) : []);
-  // 흐름의 두 가격이 먼저 보이게 기존 지지·저항은 흐리게(faint), 1% 안에 겹치면 이름표도 숨긴다(bare)
-  const behind = (lines, flow) => (flow.length ? lines.map((x) => (WORD[x.kind] ? {...x, faint: true, bare: flow.some((f) => Math.abs(x.price - f.price) * 100 <= f.price)} : x)) : lines);
-  const flowMark = (q) => q.state + (q.fresh ? ' · 새로' : '');
+  // 흐름의 두 가격이 먼저 보이게 기존 지지·저항은 흐리게(faint), 1% 안에 겹치면 이름표도 숨긴다(bare). 1년 최고가와는 저항만 견준다
+  const behind = (lines, flow) => (flow.length ? lines.map((x) => (WORD[x.kind] ? {...x, faint: true, bare: flow.some((f) => (!f.year || x.kind === 'resistance') && Math.abs(x.price - f.price) * 100 <= f.price)} : x)) : lines);
+  const flowMark = (q) => (q.fresh ? '새로' : '');
 
   // ---------- 종목 목록 ----------
   const TIER = ['픽', '관심', '기준미달', '다음 순위'], TURN = [SELL, KEEP, WAIT];
@@ -162,11 +163,13 @@
     const s = doc.stocks, at = (c) => (s[c].flow ? FSTATE.indexOf(s[c].flow.state) : 9);
     const a = Object.keys(s).filter((c) => s[c].flow || s[c].tier === FLOW).sort((x, y) => at(x) - at(y) || (x < y ? -1 : 1)); return a.length ? [[FLOW, a]] : [];
   };
+  // 흐름 묶음 안을 상태별로 나눈다. 빈 상태는 뺌
+  const flowParts = (doc, codes) => [...FSTATE, ETC].map((t) => [t, codes.filter((c) => (doc.stocks[c].flow ? doc.stocks[c].flow.state : ETC) === t)]).filter((x) => x[1].length);
   const badge = (s) => (s.hold && s.tier !== '픽' && s.tier !== '관심' ? HELD : s.tier);
   const groups = (doc) => {
     if (!doc) return [];
-    const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, watch, ...rest] = TIER.map(of), trend = of(TREND);
-    return [top, ...holding(doc), watch, ...flows(doc), ...(trend[1].length ? [trend] : []), ...rest];   // 추세는 거의 모든 종목에 있어서 등급이 그것뿐인 종목만 모은다
+    const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, watch, ...rest] = TIER.map(of);
+    return [top, ...holding(doc), watch, ...flows(doc), ...rest];
   };
   const mark = (s) => [s.rank ? `${s.rank}위` : '', s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
   // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
@@ -211,6 +214,6 @@
     return [...side('support', '지지', all.filter((x) => round(x[0]) < c).reverse()), ...side('resistance', '저항', all.filter((x) => round(x[0]) > c))];
   };
 
-  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, holdHead, holdLines, holdMark, trendHead, trendLines, trendSpan, trendMark, flowHead, flowLines, flowMark, behind, today, entryAt, badge, groups, mark, order, step, swings, merge, h4};
+  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, holdHead, holdLines, holdMark, trendHead, trendLines, trendSpan, flowHead, flowLines, flowMark, flowParts, behind, today, entryAt, badge, groups, mark, order, step, swings, merge, h4};
   if (typeof module !== 'undefined') module.exports = api; else root.Levels = api;
 })(this);

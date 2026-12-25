@@ -230,7 +230,7 @@
     const fl = LV ? LV.flowLines(flowOf(I.code), S, I.code === D.code ? nowPx() : B.c[B.c.length - 1]) : [];
     lines = LV ? [...LV.behind([...LV.combine(LV.pick([...LV.today(s ? s.lines : [], S.hold && h), ...I.h4], lvOn())).map((q) => ({...q, ...LV.style(q)})), ...LV.holdLines(h, S), ...LV.trendLines(trendOf(I.code), S)], fl), ...fl].map((q) => ({...q, t: `${q.label} ${comma(q.price)}${q.tail || ''}`})) : [];
     g.font = LVFONT + css.font; for (const q of lines) q.w = Math.ceil(g.measureText(q.t).width) + 10;
-    PAD = Math.max(48, Math.min(L.pw * (fl.length ? 0.38 : 0.3), Math.max(0, ...lines.filter((q) => !q.bare).map((q) => q.w)) + 8));
+    PAD = Math.max(48, Math.min(L.pw * (fl.length ? 0.38 : 0.3), Math.max(0, ...lines.filter((q) => !q.bare && !q.year).map((q) => q.w)) + 8));
   };
   const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
   const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0, ys: 1, yo: 0}; view.home = view.bw; fitFib(); draw(); };
@@ -375,6 +375,7 @@
     for (const q of drawn) if (q.band) { const y1 = y(q.price * (1 + q.band)), y2 = y(q.price * (1 - q.band)); g.fillStyle = q.color; g.globalAlpha = 0.2; g.fillRect(0, y1, pw, y2 - y1); }
     for (const q of drawn) if (q.width) { g.globalAlpha = q.faint ? 0.35 : 1; g.strokeStyle = q.color; g.lineWidth = q.width; g.setLineDash(q.dash); line(q.flow ? 0 : lx, Math.round(q.y) + 0.5, pw, Math.round(q.y) + 0.5); }
     g.setLineDash([]); g.lineWidth = g.globalAlpha = 1;
+    const wall = lines.find((q) => q.year && y(q.price) < 0);   // 1년 최고가가 화면 위로 벗어났으면 범위를 늘리지 않고 글자만
     const lvs = drawn.filter((q) => !q.bare);   // 여기부터는 이름표가 있는 것만
     // 캔들
     const hollow = document.documentElement.dataset.theme === 'light';
@@ -488,6 +489,7 @@
       g.fillStyle = q.fill ? '#fff' : q.dim ? css.mut : css.fg; g.fillText(q.t, x0 + 5, yy + 0.5);
     });
     g.globalAlpha = 1;
+    if (wall) { const t = '↑ ' + wall.t; g.font = LVFONT + css.font; g.textAlign = 'left'; const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(4, 6, w + 8, 15); g.globalAlpha = 1; g.fillStyle = wall.color; g.fillText(t, 8, 14); }
     // 거래량: 짚은 봉(없으면 마지막 봉)이 평소의 몇 배인지, 3배 넘은 봉에는 막대 위에 숫자. 글자 줄은 가장 높은 막대의 숫자보다 위에 둔다
     if (S.on.vol && volTop > 0) {
       if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
@@ -782,7 +784,7 @@
   // ---------- 종목 찾기 ----------
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
-  const unfold = new Set(['픽', '이어지는 픽', '관심', '흐름']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위는 접어 둔다
+  const unfold = new Set(['픽', '이어지는 픽', '관심', '흐름', '흐름/오늘 돌파', '흐름/뚫기 직전']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위와 나머지 흐름은 접어 둔다
   let picking = false;   // 비교할 종목을 고르는 중. 같은 찾기 화면을 쓴다
   const renderList = () => {
     if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
@@ -790,7 +792,7 @@
     const by = new Map(list.map((v) => [v[0], v]));
     const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
       const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
-      if (s && tier) c.textContent = tier === '이어지는 픽' && s.hold ? LV.holdMark(s.hold) : tier === '이어지는 추세' && s.trend ? LV.trendMark(s.trend) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '이어지는 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
+      if (s && tier) c.textContent = tier === '이어지는 픽' && s.hold ? LV.holdMark(s.hold) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '이어지는 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
       if (picking) {
         const me = D && D.code === v[0], on = CMP.has(v[0]); if (me || on) c.textContent = me ? '지금 보는 종목' : '✓ 비교 중'; b.append(c); press(b, on); b.disabled = me && !on;
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
@@ -798,11 +800,16 @@
       }
       b.append(c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
     const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach((v) => item(v)); };
+    const fold = (name, k, n, small) => {   // 누르면 접고 펴는 제목. 펼쳐져 있으면 true
+      const on = unfold.has(k), h = document.createElement('h4'), b = document.createElement('button');
+      if (small) h.className = 'small'; b.className = 'fold'; b.textContent = name; b.disabled = !n; b.setAttribute('aria-expanded', on && n > 0);
+      b.onclick = () => { const y = box.scrollTop; if (on) unfold.delete(k); else unfold.add(k); renderList(); box.scrollTop = y; };
+      h.append(b); box.append(h); return on;
+    };
     const tiers = () => LV.groups(levels).forEach(([t, codes], i) => {
-      const a = codes.map((c) => by.get(c)).filter(Boolean), on = unfold.has(t), h = document.createElement('h4'), b = document.createElement('button');
-      b.className = 'fold'; b.textContent = `${t} ${a.length}${i ? '' : ' · ' + levels.date.slice(5).split('-').map(Number).join('/')}`; b.disabled = !a.length; b.setAttribute('aria-expanded', on && a.length > 0);
-      b.onclick = () => { const y = box.scrollTop; if (on) unfold.delete(t); else unfold.add(t); renderList(); box.scrollTop = y; };
-      h.append(b); box.append(h); if (on) a.forEach((v) => item(v, t));
+      const a = codes.filter((c) => by.has(c)), show = (z) => z.forEach((c) => item(by.get(c), t));
+      if (!fold(`${t} ${a.length}${i ? '' : ' · ' + levels.date.slice(5).split('-').map(Number).join('/')}`, t, a.length)) return;
+      if (t !== '흐름') show(a); else for (const [st, z] of LV.flowParts(levels, a)) if (fold(`${st} ${z.length}`, '흐름/' + st, z.length, true)) show(z);
     });
     if (!q && picking) { const top = new Set([...CMP.codes(), ...CMP.INDEX]), get = (a) => a.map((c) => by.get(c)).filter(Boolean); part('비교 중', get(CMP.codes())); part('지수를 따라가는 ETF', get(CMP.INDEX.filter((c) => !CMP.has(c)))); part('즐겨찾기', get(fav.filter((c) => !top.has(c)))); part('최근 본 종목', get(recent.filter((c) => !top.has(c) && !fav.includes(c)))); part('시가총액 순', list.filter((v) => !v[3] && !top.has(v[0])).slice(0, 30)); return; }
     if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }

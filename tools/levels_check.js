@@ -140,8 +140,8 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('그날 봉이 없거나 아직 안 샀으면 없음', [at([20261218, 20261221], 'd'), at([], 'd'), at([20261223], 'd', s[KA].hold), at([20261217], 'd', null)], [-1, -1, -1, -1]);
   // 종목 목록
   const g = V.groups(p);
-  same('픽 다음에 hold가 있는 종목을 모두, 매도할 것부터', [g.map((x) => x[0]), g[1][1]], [['픽', '이어지는 픽', '관심', '이어지는 추세', '기준미달', '다음 순위'], [BI, LG, SU, KA]]);
-  ok('원래 등급에도 그대로 남음', g[0][1].includes(SU) && g[5][1].includes(LG));
+  same('픽 다음에 hold가 있는 종목을 모두, 매도할 것부터', [g.map((x) => x[0]), g[1][1]], [['픽', '이어지는 픽', '관심', '기준미달', '다음 순위'], [BI, LG, SU, KA]]);
+  ok('원래 등급에도 그대로 남음', g[0][1].includes(SU) && g[4][1].includes(LG));
   same('hold가 하나도 없으면 묶음도 없음', V.groups(V.parse(doc())).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
   same('목록 글자', [BI, LG, SU, KA].map((c) => V.holdMark(s[c].hold)), ['5일째 · 시가 매도', '5일째 · +5.7%', '1일째 · -1.2%', '진입 대기']);
   same('등급 표시', [BI, LG, SU, HMM].map((c) => V.badge(s[c])), ['이어지는 픽', '이어지는 픽', '픽', '기준미달']);
@@ -172,7 +172,7 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), gray = (c) => Math.max(...rgb(c)) - Math.min(...rgb(c));
   ok('시작은 가는 실선, 기준 저점은 회색 점선에 흐린 글자', st.dash.length === 0 && st.width <= 1 && ba.dash.length === 2 && ba.dim === true && gray(ba.color) < 20);
   ok('빨강·초록·주황을 쓰지 않고 채우지 않음', [st, ba].every((x) => !x.fill && gray(x.color) < 60 && rgb(x.color)[0] <= rgb(x.color)[2] + 20));
-  const all = JSON.stringify(Object.keys(s).map((c) => [V.trendHead(p, c), V.trendLines(s[c].trend, on), s[c].trend && V.trendMark(s[c].trend)]));
+  const all = JSON.stringify(Object.keys(s).map((c) => [V.trendHead(p, c), V.trendLines(s[c].trend, on)]));
   ok('매수·손절·목표라는 말이 없음', !/매수|매도|손절|목표|진입|사기|2R/.test(all));
   ok('추세를 켜도 오늘 손절은 그대로', V.today(s[SI].lines, s[SI].hold).some((x) => x.kind === 'stop'));
   // 구간: at = 시작한 봉(없으면 -1), from = 바탕이 시작하는 봉
@@ -185,16 +185,15 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('차트가 시작한 날보다 옛것이거나 trend가 없으면 없음', [sp([20261217, 20261218], 'd'), sp([], 'd'), sp([20261221], 'd', null)], [[-1, -1], [-1, -1], [-1, -1]]);
   // 종목 목록
   const g = V.groups(p);
-  same('등급이 이어지는 추세인 종목만 관심 아래에', [g[3], g.flatMap((x) => x[1]).filter((c) => c === AN).length], [['이어지는 추세', [HL]], 1]);
-  same('목록 글자와 등급 표시', [V.trendMark(s[HL].trend), V.badge(s[HL])], ['2일째 · +5.9%', '이어지는 추세']);
-  ok('넘기는 순서에 들어감', V.order([], p, []).includes(HL) && V.order([], p, []).indexOf(HL) < V.order([], p, []).indexOf(HMM));
+  ok('이어지는 추세 묶음은 없음', !g.some((x) => x[0] === '이어지는 추세') && !g.some((x) => x[1].includes(HL)));   // 흐름과 겹쳐서 뺐다
+  same('등급 표시', V.badge(s[HL]), '이어지는 추세');
   const bare = raw(); for (const c in bare.stocks) { delete bare.stocks[c].hold; delete bare.stocks[c].trend; } delete bare.stocks[HL]; delete bare.stocks[BI];
   same('칸도 새 등급도 없으면 묶음은 예전 그대로', V.groups(V.parse(bare)).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
 }
 // 흐름: 돌파선과 지지. 사라는 신호가 아니다
 {
   const raw = () => JSON.parse(JSON.stringify(require('./flow_sample.json'))), p = V.parse(raw()), s = p.stocks, SH = '437730', LG = '064400', AN = '053800', HL = '204320', HY = '352820', HMM = '011200';
-  same('flow를 읽음', [s[SH].flow, s[LG].flow], [{state: '지지 중', top: 91500, fresh: true, sup: 76900, src: '이전 고점'}, {state: '오늘 돌파', top: 103000, fresh: false, sup: null, src: ''}]);
+  same('flow를 읽음', [s[SH].flow, s[LG].flow], [{state: '지지 중', top: 91500, fresh: true, sup: 76900, src: '이전 고점', year: null}, {state: '오늘 돌파', top: 103000, fresh: false, sup: null, src: '', year: null}]);
   ok('flow가 없으면 null', s[HMM].flow === null);
   const f0 = raw().stocks[SH].flow, odd = (f) => { const j = raw(); j.stocks[SH].flow = f; return V.parse(j); };
   ok('모르는 state·망가진 flow는 없는 것으로', [null, 3, 'x', [], {}, {...f0, state: '끝'}, {...f0, state: undefined}, {...f0, top: 0}, {...f0, top: 'x'}].every((f) => { const d = odd(f); return d.stocks[SH].flow === null && V.flowHead(d, SH) === null && V.groups(d).flatMap((g) => g[0] === '흐름' ? g[1] : []).indexOf(SH) < 0; }));
@@ -220,13 +219,35 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   const g = V.groups(p);
   same('관심 다음에 흐름, 돌파한 것부터', [g.map((x) => x[0]), g[2][1][0], g[2][1][4], g[2][1].length], [['픽', '관심', '흐름', '기준미달', '다음 순위'], LG, HL, 5]);
   const j = raw(); j.stocks[AN].flow.state = '뚫기 직전'; same('뚫기 직전은 두 번째', V.groups(V.parse(j))[2][1][1], AN);
-  same('목록 글자', [LG, SH].map((c) => V.flowMark(s[c].flow)), ['오늘 돌파', '지지 중 · 새로']);
+  same('목록 글자', [LG, SH].map((c) => V.flowMark(s[c].flow)), ['', '새로']);   // 상태는 묶음 제목에 있다
   const k = raw(); k.stocks[HY].flow = {state: '새 상태', top: 1}; ok('등급만 흐름이고 flow를 못 읽어도 목록 끝에 남음', V.groups(V.parse(k))[2][1][4] === HY);
   ok('넘기는 순서에서 한 번씩만', new Set(V.order([], p, [])).size === 6 && V.order([], p, []).length === 6 && V.order([], p, [])[0] === LG);
   const bare = raw(); for (const c in bare.stocks) delete bare.stocks[c].flow; delete bare.stocks[HY];
   same('flow가 없으면 묶음은 예전 그대로', V.groups(V.parse(bare)).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
   same('flow 없는 종목은 줄과 제목이 그대로', [V.title(p, HMM, []), s[HMM].lines], [V.title(V.parse(bare), HMM, []), V.parse(bare).stocks[HMM].lines]);
   ok('매수·손절·목표라는 말이 없음', !/매수|매도|손절|목표|진입|유망/.test(JSON.stringify(Object.keys(s).map((c) => [V.flowHead(p, c), V.flowLines(s[c].flow, on, 1), s[c].flow && V.flowMark(s[c].flow)]))));
+}
+// 1년 최고가와 강한 종목. 목표가가 아니라 위에 남은 벽이다
+{
+  const raw = () => JSON.parse(JSON.stringify(require('./flow_sample_2.json'))), p = V.parse(raw()), s = p.stocks, DS = '129920', RF = '218410', GG = '340450', MI = '059090', SFA = '036540', HFR = '230240', on = {flow: 1};
+  same('year를 읽음', [DS, RF, GG, MI, SFA, HFR].map((c) => s[c].flow.year), [15350, 126900, null, 29250, null, 39700]);
+  const odd = (y) => { const j = raw(); j.stocks[DS].flow.year = y; return V.parse(j).stocks[DS].flow; };
+  same('망가졌거나 돌파선보다 높지 않은 year는 없는 것으로', [0, 'x', null, -1, 14000, 13000].map((y) => [odd(y).year, odd(y).top]), Array(6).fill([null, 14000]));
+  same('머리 줄', [DS, RF, GG, MI, SFA].map((c) => V.flowHead(p, c)), ['흐름 · 지지 중', '흐름 · 오늘 돌파', '흐름 · 지지 중 · 새로 · 가까운 지지 없음', '강한 종목', '강한 종목']);
+  const names = (c, now) => V.flowLines(s[c].flow, on, now).map((x) => [x.label, x.price, x.tail]);
+  same('돌파선·지지 뒤에 1년 최고가', names(DS, 12300), [['돌파선', 14000, ' +13.8%'], ['지지', 12140, ' · 이전 고점'], ['1년 최고가', 15350, ' +24.8%']]);
+  same('오늘 돌파해도 위에 남음', names(RF, 89900), [['지지', 86600, ''], ['1년 최고가', 126900, ' +41.2%']]);
+  same('강한 종목도 선은 같음', [names(MI, 22850).map((x) => x[0]), names(SFA, 9400).map((x) => x[0])], [['돌파선', '지지', '1년 최고가'], ['돌파선', '지지']]);
+  const fl = V.flowLines(s[DS].flow, on, 12300), [top, , year] = fl;
+  ok('돌파선보다 옅은 점선', year.year && year.width < top.width && year.dash.length === 2 && !year.fill && year.color !== top.color && !top.year);
+  const dim = V.behind([L('D', 'resistance', 15350, 'a'), L('D', 'resistance', 15197, 'b'), L('D', 'resistance', 15190, 'c'), L('D', 'support', 15350, 'd'), L('D', 'resistance', 14100, 'e')], fl);
+  same('1% 안에 겹치는 저항만 이름표를 숨김', dim.map((x) => x.bare), [true, true, false, false, true]);
+  // 목록
+  const g = V.groups(p), f = g.find((x) => x[0] === '흐름')[1];
+  same('강한 종목은 맨 뒤, 상태별로 나눔', V.flowParts(p, f), [['오늘 돌파', [RF]], ['지지 중', [DS, GG]], ['뚫었다 밀림', [HFR]], ['강한 종목', [SFA, MI]]]);
+  const j = raw(); j.stocks[RF].flow = {state: '새 상태', top: 1}; j.stocks[GG].tier = '새 등급'; const q = V.parse(j), h = V.groups(q).find((x) => x[0] === '흐름')[1];
+  same('모르는 state는 그 밖으로, 모르는 tier여도 흐름에는 남음', V.flowParts(q, h), [['지지 중', [DS, GG]], ['뚫었다 밀림', [HFR]], ['강한 종목', [SFA, MI]], ['그 밖', [RF]]]);
+  ok('매수·손절·목표라는 말이 없음', !/매수|매도|손절|목표|진입|유망/.test(JSON.stringify(Object.keys(s).map((c) => [V.flowHead(p, c), V.flowLines(s[c].flow, on, 1)]))));
 }
 // 7. 받기: 페이지당 한 번, 실패해도 던지지 않음
 (async () => {

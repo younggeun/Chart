@@ -84,6 +84,7 @@ header button,#bar button{touch-action:pan-y}
 #q::-webkit-search-cancel-button{display:none}
 #list{flex:1;overflow:auto;padding:0 6px;overscroll-behavior:contain}
 #list h4{margin:10px 8px 2px;font-size:12px;font-weight:500;color:var(--mut)}
+#list h4.small{margin:4px 8px 0 18px}
 .it{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 8px;border-radius:9px;text-align:left}
 .it:hover,.it[aria-current=true]{background:var(--panel)}
 .it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
