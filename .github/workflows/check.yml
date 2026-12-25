@@ -19,7 +19,7 @@ jobs:
         run: for f in docs/*.js docs/stock/*.js worker/*.js; do node --check "$f" || exit 1; done
       - name: 계산
         run: |
-          for t in volume levels quote futures compare; do node tools/${t}_check.js > out.txt 2>&1 || { cat out.txt; exit 1; }; echo "$t $(tail -1 out.txt)"; done
+          for t in volume levels quote futures compare marks; do node tools/${t}_check.js > out.txt 2>&1 || { cat out.txt; exit 1; }; echo "$t $(tail -1 out.txt)"; done
       - name: 화면 (한 번 실패하면 다시 해 보고, 두 번째도 실패하면 진짜 고장으로 본다)
         run: |
           npm i --no-save --silent playwright@1

@@ -5,7 +5,7 @@
   const LV = F ? null : window.Levels || null;   // 스크리너 레벨 가로선은 국내 주식만
   const CMP = F ? null : window.Compare || null;   // 다른 종목과 비교도 국내 주식만
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
-  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, hold: 1, r2: 0, trend: 1, flow: 1, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0, sw: 0, mx: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, hold: 1, r2: 0, trend: 1, flow: 1, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -74,9 +74,9 @@
   };
   const compute = () => {
     const {h, l, c} = B;
-    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1], 2)};   // 구간은 현재가 위아래로 가까운 것만: FVG 둘씩, 오더블록 하나씩
+    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), sq: C.squeeze(h, l, c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1], 2)};   // 구간은 현재가 위아래로 가까운 것만: FVG 둘씩, 오더블록 하나씩
     I.vr = C.volRatio(B.v, B.t, F ? 0 : mins(S.tf) ? 10000 : intra(S.tf) ? 100 : 0);   // 같은 시각끼리 비교
-    I.ev = C.structure(c, C.zigzag(h, l, c, ZZ.s));   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
+    I.zs = C.zigzag(h, l, c, ZZ.s); I.ev = C.structure(c, I.zs);   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
     I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 1);
     for (const n of MAS) I.ma[n] = C.sma(c, n);
     I.code = D.code; I.h4 = LV ? LV.h4(D.h4) : [];
@@ -409,12 +409,28 @@
       g.fillStyle = css.zz; for (const q of Z) { g.beginPath(); g.arc(x(q.i), y(q.p), 3.2, 0, 7); g.fill(); }
       g.lineWidth = 1;
     }
-    // FVG·오더블록 테두리와 이름
     g.textAlign = 'right'; g.font = '700 10px ' + css.font;
     const names = [], fibw = 118, put = LV ? LV.spread(lvs.map((q) => q.y), 16, 52, mh - 9) : [];   // put: 레벨 라벨 자리
     // 이름이 비켜야 하는 곳: 위쪽 단추, 레벨 라벨, 피보나치 글자, 먼저 쓴 이름. 구간 안에서 자리를 찾고 없으면 테두리만 남긴다
     const taken = [{x0: pw - 14 - (zones.length ? $('.tools').offsetWidth : 0), x1: pw, y0: 0, y1: 48}, ...lvs.map((q, k) => ({x0: pw - q.w - 5, x1: pw, y0: put[k] - 8, y1: put[k] + 8})), ...fibs.map((q) => ({x0: 0, x1: fibw, y0: q.y - 7, y1: q.y + 7}))];
+    // FVG·오더블록 테두리와 이름
     const word = (t, px, py, col) => { const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(px - w - 3, py - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = col; g.fillText(t, px, py + 0.5); };
+    // MACD가 시그널을 넘은 봉: 위로는 봉 아래 ▲, 아래로는 봉 위 ▼. 사고팔라는 표시가 아니라 교차한 자리다. 안 끝난 봉은 바뀔 수 있어 흐리게
+    if (S.on.mx) for (const q of C.crosses(I.macd)) {
+      if (q.i < from || q.i > to) continue;
+      const s = q.up ? 1 : -1, px = x(q.i), py = y(q.up ? B.l[q.i] : B.h[q.i]) + s * 4, z = Math.max(3.5, Math.min(5, view.bw * 0.7)); if (py < 0 || py > mh) continue;
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px - z, py + s * z * 1.7); g.lineTo(px + z, py + s * z * 1.7); g.closePath();
+      g.globalAlpha = q.i === N - 1 && partial() ? 0.45 : 1; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = css.bg; g.stroke(); g.fillStyle = q.up ? css.up : css.dn; g.fill(); g.globalAlpha = 1;
+      taken.push({x0: px - z - 1, x1: px + z + 1, y0: Math.min(py, py + s * z * 1.7), y1: Math.max(py, py + s * z * 1.7)});
+    }
+    // 고점·저점 이름. BOS·CHoCH와 같은 작은 파동으로 본다. 마지막 점은 아직 확정 전이라 물음표를 붙인다
+    if (S.on.sw) for (const q of C.swings(I.zs).reverse()) {
+      if (q.i < from || q.i > to) continue;
+      const t = q.t + (q.ok ? '' : '?'), w = g.measureText(t).width, px = Math.max(w / 2 + 3, Math.min(pw - w / 2 - 3, x(q.i))), s = q.top ? -1 : 1;
+      const yy = [13, 24, 35].map((v) => y(q.p) + s * v).find((v) => v > 7 && v < mh - 7 && !taken.some((m) => px - w / 2 - 3 < m.x1 && px + w / 2 + 3 > m.x0 && v - 6 < m.y1 && v + 6 > m.y0));
+      if (yy === undefined) continue;
+      taken.push({x0: px - w / 2 - 3, x1: px + w / 2 + 3, y0: yy - 6, y1: yy + 6}); word(t, px + w / 2, yy, q.t === 'EQ' ? css.mut : q.t[0] === 'H' ? css.up : css.dn);
+    }
     for (const q of zones) {
       if (q.y1 > mh || q.y1 + q.h < 0) continue;
       g.strokeStyle = q.col; g.lineWidth = 1.2; g.globalAlpha = 0.9; g.setLineDash(q.dash);
@@ -477,8 +493,12 @@
       if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
       const i = cross ? cross.i : N - 1, t = C.volWord(B.v[i], I.vr[i], i === N - 1 && partial()), free = (r) => !taken.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
       g.font = '11px ' + css.font; g.textAlign = 'left';
-      const w = g.measureText(t).width, yy = mh - mh * 0.12 - 19, at = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).sort((m, n) => m - n)].filter((v) => v >= 7 && v + w < pw - 4).find((v) => free({x0: v - 3, x1: v + w + 3, y0: yy - 6, y1: yy + 6})) || 7;
-      g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(t, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
+      const base = mh - mh * 0.12 - 19, short = t.replace(/ \S+ · /, ' '), fit = (t) => {   // 자리가 없으면 한 줄씩 위로, 그래도 없으면 짧게
+        const w = g.measureText(t).width, spots = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).sort((m, n) => m - n)].filter((v) => v >= 7 && v + w < pw - 4);
+        const p = [0, 13, 26, 39].flatMap((d) => spots.map((v) => [v, base - d])).find(([v, h]) => free({x0: v - 3, x1: v + w + 3, y0: h - 6, y1: h + 6})); return p && [t, w, ...p];
+      };
+      const [say, w, at, yy] = fit(t) || fit(short) || [t, g.measureText(t).width, 7, base];
+      g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(say, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
       g.font = '600 10px ' + css.font; g.textAlign = 'center';
       for (const k of C.volPeaks(I.vr, from, to)) {
         const s = C.times(I.vr[k]), hw = g.measureText(s).width / 2, px = Math.max(hw + 2, x(k)), r = {x0: px - hw - 2, x1: px + hw + 2, y0: 0, y1: 0}; r.y1 = mh - B.v[k] / volTop * mh * 0.12 - 1; r.y0 = r.y1 - 11;
@@ -524,6 +544,7 @@
       let mn, mx, marks = [], name;
       if (k === 'rsi') { mn = 10; mx = 90; marks = [30, 50, 70]; name = `RSI 14   ${I.rsi[ci] == null ? '—' : I.rsi[ci].toFixed(1)}`; }
       else if (k === 'dd') { mx = 0; mn = -5; for (let i = from; i <= to; i++) mn = Math.min(mn, I.dd[i]); marks = [0, Math.round(mn / 2 / 5) * 5, Math.round(mn / 5) * 5]; name = `고점 대비   ${pct(I.dd[ci])}`; }
+      else if (k === 'sq') { mx = 1e-9; for (let i = from; i <= to; i++) if (I.sq.v[i] != null) mx = Math.max(mx, Math.abs(I.sq.v[i])); mn = -mx; marks = [0]; const v = I.sq.v[ci]; name = `SQZMOM 20·1.5   ${v == null ? '—' : comma(rnd(v))}` + (I.sq.on[ci] == null ? '' : `   ${I.sq.on[ci] ? '눌림' : '풀림'} ${I.sq.run[ci]}봉째`); }
       else { mx = 1e-9; for (let i = from; i <= to; i++) for (const a of [I.macd.line, I.macd.signal, I.macd.hist]) if (a[i] != null) mx = Math.max(mx, Math.abs(a[i])); mn = -mx; marks = [0]; const v = I.macd.line[ci], q = I.macd.signal[ci]; name = `MACD 12·26·9   ${v == null ? '—' : comma(rnd(v))}   시그널 ${q == null ? '—' : comma(rnd(q))}`; }
       const yy = (v) => b0 - (v - mn) / (mx - mn) * (b0 - t0);
       if (k === 'rsi') { g.fillStyle = css.grid; g.fillRect(0, yy(70), pw, yy(30) - yy(70)); }
@@ -537,6 +558,11 @@
         g.globalAlpha = 0.5;
         for (let i = from; i <= to; i++) { const v = I.macd.hist[i]; if (v == null) continue; g.fillStyle = v >= 0 ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.abs(yy(v) - yy(0))); }
         g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = css.fg; path(I.macd.line, yy); g.strokeStyle = css.sig; path(I.macd.signal, yy);
+      }
+      if (k === 'sq') {   // 막대: 커지는 중이면 진하게, 줄어드는 중이면 흐리게. 0선의 점: 눌림은 진한 점, 풀림은 빈 점
+        for (let i = from; i <= to; i++) { const v = I.sq.v[i]; if (v == null) continue; g.fillStyle = v > 0 ? css.up : css.dn; g.globalAlpha = Math.abs(v) >= Math.abs(I.sq.v[i - 1] ?? 0) ? 0.85 : 0.35; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.max(1, Math.abs(yy(v) - yy(0)))); }
+        g.globalAlpha = 1; const r = Math.max(1, Math.min(2.6, view.bw * 0.36));
+        for (let i = from; i <= to; i++) { if (I.sq.on[i] == null) continue; g.beginPath(); g.arc(x(i), yy(0), r, 0, 7); g.fillStyle = I.sq.on[i] ? css.fg : css.bg; g.fill(); if (!I.sq.on[i]) { g.strokeStyle = css.mut; g.lineWidth = 0.8; g.stroke(); } }
       }
       g.restore();
       const w = g.measureText(name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(6, y0 + 3, w + 8, 15); g.globalAlpha = 1;

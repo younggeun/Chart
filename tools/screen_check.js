@@ -122,6 +122,13 @@ const TESTS = [
     ok('값 바뀜', await until(() => document.getElementById('last').textContent === '106,000'), await text('last')); ok('장중', /장중 10:30/.test(await text('now')), await text('now'));
     const t = await drawn(() => tf('d')); ok('지금까지', t.includes('거래량 40만 · 지금까지 평소의 0.4배'), t.filter((v) => v.startsWith('거래량')));
   }, {quote: {t: 20261228, at: '10:30', open: true, o: 105000, h: 107000, l: 104000, c: 106000, v: 400000}}],
+  ['고점·저점 이름과 MACD 교차, SQZMOM', PHONE, HOME + '437730', async ({p, ok, tf, drawn, sheet, pixels}) => {
+    await tf('d'); await sheet('#none'); const a = await pixels(); await sheet('[data-on=mx]'); ok('교차 세모', a !== await pixels());
+    await sheet('[data-on=sw]'); let t = await drawn(() => tf('d')); ok('이름', t.some((v) => /^(HH|HL|LH|LL)\??$/.test(v)), t.slice(-20));
+    await sheet('[data-sub=sq]'); t = await drawn(() => tf('d')); ok('SQZMOM', t.some((v) => /^SQZMOM 20·1\.5 .*(눌림|풀림) \d+봉째$/.test(v)), t.slice(-20));
+    await p.reload(); await p.waitForTimeout(900); t = await drawn(() => tf('d')); ok('새로 열어도 남음', t.some((v) => v.startsWith('SQZMOM')) && t.some((v) => /^(HH|HL|LH|LL)\??$/.test(v)));
+    for (const k of ['w', 'm', 'h4', 'h1']) ok(k, (await drawn(() => tf(k))).some((v) => v.startsWith('SQZMOM')));
+  }],
   ['비교 고르기', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet, until}) => {
     await tf('d'); await p.click('#ind'); await p.click('#cmps button:has-text("비교 추가")');
     ok('보는 종목은 못 고름', await p.locator('.it:has-text("삼현")').first().isDisabled());
