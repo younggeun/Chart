@@ -67,6 +67,7 @@ const run = async (name, dev, page, act, set = {}) => {
     touch: async (pts) => { const c = await ctx.newCDPSession(p), T = (type, a) => c.send('Input.dispatchTouchEvent', {type, touchPoints: a}); await T('touchStart', [pts[0]]); for (const q of pts.slice(1)) { await T('touchMove', [q]); await p.waitForTimeout(16); } await T('touchEnd', []); await p.waitForTimeout(700); },
   };
   o.slide = (x0, x1, y) => o.touch(Array.from({length: 9}, (_, i) => ({x: x0 + (x1 - x0) * i / 8, y})));
+  o.pan = async () => { const b = await p.locator('#cv').boundingBox(); await o.slide(b.x + 100, b.x + 300, b.y + b.height * 0.4); };   // 지난 봉 쪽으로 민다. 피보나치 손잡이를 잡지 않게 지표를 끄고 쓴다
   try { await p.goto(base + page); o.ok('열림', await o.until(() => /\d/.test(document.getElementById('last').textContent) && !document.getElementById('msg').textContent)); await p.waitForTimeout(400); await act(o); } catch (e) { fails.push('멈춤 ' + e.message.split('\n')[0]); }
   if (fails.length && process.env.SHOT) await p.screenshot({path: path.join(process.env.SHOT, name.replace(/\W+/g, (s) => (/[가-힣]/.test(s) ? s.replace(/\s/g, '_') : '_')) + '.png')}).catch(() => {});
   await ctx.close(); if (fails.length) bad++;
@@ -79,8 +80,8 @@ const TESTS = [
     ok('이름과 가격', await text('nm') === '삼현' && await text('last') === '78,200', await text('last'));
     for (const k of ['d', 'w', 'm', 'h4', 'h1']) { const t = await drawn(() => tf(k)); ok(k + ' 그림', t.length > 10 && t.some((v) => v.startsWith('거래량 ')), t.slice(0, 5)); }
   }],
-  ['국내 밀기와 처음으로', PHONE, HOME + '437730', async ({p, ok, tf, slide}) => {
-    await tf('d'); await slide(100, 330, 400); ok('지난 봉', await p.locator('#home').isVisible()); await p.click('#home'); await p.waitForTimeout(200); ok('처음으로', await p.locator('#home').isHidden());
+  ['국내 밀기와 처음으로', PHONE, HOME + '437730', async ({p, ok, tf, sheet, pan}) => {
+    await tf('d'); await sheet('#none'); await pan(); ok('지난 봉', await p.locator('#home').isVisible()); await p.click('#home'); await p.waitForTimeout(200); ok('처음으로', await p.locator('#home').isHidden());
   }],
   ['국내 지표 모두', PHONE, HOME + '437730', async ({p, ok, tf, sheet, drawn}) => {
     await tf('d'); for (const s of ['base', 'lv', 'fib', 'ict']) await sheet(`[data-set=${s}]`);
@@ -121,8 +122,8 @@ const TESTS = [
   ['국내 좁은 폰', SMALL, HOME + '053800', async ({p, ok, tf}) => { await tf('d'); ok('옆으로 안 넘침', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }],
   ['국내 PC', PC, HOME + '437730', async ({p, ok, tf, drawn}) => { ok('그림', (await drawn(() => tf('d'))).length > 10); const r = await p.locator('#cv').boundingBox(), t = await drawn(() => p.mouse.move(r.x + 300, r.y + 200)); ok('짚은 봉의 거래량', t.some((v) => v.startsWith('거래량 '))); await p.click('#zin'); await p.click('#zout'); await p.click('#all'); }],
   // 종목을 바꿔도 앞 종목의 가격축이 남지 않아야 한다 (엔비디아가 나스닥 가격축으로 나온 적이 있다)
-  ['선물 종목 바꾸면 가격축', PHONE, FUT + 'XYZ100', async ({p, ok, text, drawn, until, slide}) => {
-    await p.click('[data-tf=h4]'); await slide(100, 300, 400);
+  ['선물 종목 바꾸면 가격축', PHONE, FUT + 'XYZ100', async ({p, ok, text, drawn, until, sheet, pan}) => {
+    await p.click('[data-tf=h4]'); await sheet('#none'); await pan(); ok('밀림', await p.locator('#home').isVisible());
     await p.click('#name'); await p.click('.it:has-text("엔비디아")'); ok('바뀜', await until(() => /엔비디아/.test(document.getElementById('nm').textContent)), await text('nm')); await p.waitForTimeout(600);
     const t = await drawn(() => p.click('[data-tf=d]')), v = t.filter((x) => /^[\d,]+\.\d+$/.test(x)).map((x) => +x.replace(/,/g, '')); ok('100달러대 눈금만', v.length > 2 && v.every((x) => x > 40 && x < 400), v);
   }],
