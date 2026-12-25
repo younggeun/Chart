@@ -225,7 +225,7 @@
   const levelLines = () => {
     const s = levels && levels.stocks[I.code];   // D는 종목을 바꾸는 동안 먼저 바뀐다
     const fl = LV ? LV.flowLines(flowOf(I.code), S, I.code === D.code ? nowPx() : B.c[B.c.length - 1]) : [];
-    lines = LV ? [...LV.behind([...LV.combine(LV.pick([...(s ? s.lines : []), ...I.h4], lvOn())).map((q) => ({...q, ...LV.style(q)})), ...LV.trendLines(trendOf(I.code), S)], fl), ...fl].map((q) => ({...q, t: `${q.label} ${comma(q.price)}${q.tail || ''}`})) : [];
+    lines = LV ? [...LV.behind([...LV.combine(LV.pick([...LV.shown(s), ...I.h4], lvOn())).map((q) => ({...q, ...LV.style(q)})), ...LV.trendLines(trendOf(I.code), S)], fl), ...fl].map((q) => ({...q, t: `${q.label} ${comma(q.price)}${q.tail || ''}`})) : [];
     g.font = LVFONT + css.font; for (const q of lines) q.w = Math.ceil(g.measureText(q.t).width) + 10;
     PAD = Math.max(48, Math.min(L.pw * (fl.length ? 0.38 : 0.3), Math.max(0, ...lines.filter((q) => !q.bare && !q.year).map((q) => q.w)) + 8));
   };
@@ -787,7 +787,7 @@
     const by = new Map(list.map((v) => [v[0], v]));
     const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
       const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
-      if (s && tier) c.textContent = tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = s.tier; e.className = ['픽', '관심', '지난 픽'].includes(s.tier) ? 'tier hot' : 'tier'; b.append(e); }
+      if (s && tier) c.textContent = tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s, tier); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = s.tier; e.className = ['픽', '관심', '지난 픽'].includes(s.tier) ? 'tier hot' : 'tier'; b.append(e); }
       if (picking) {
         const me = D && D.code === v[0], on = CMP.has(v[0]); if (me || on) c.textContent = me ? '지금 보는 종목' : '✓ 비교 중'; b.append(c); press(b, on); b.disabled = me && !on;
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };

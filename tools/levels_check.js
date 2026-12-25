@@ -114,6 +114,25 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('하나도 없으면 묶음도 없음', V.groups(V.parse(doc())).map((x) => x[0]), ['픽', '관심', '기준미달', '다음 순위']);
   ok('사고판다는 말이 없음', !/매수|매도|진입|유지|2R|10일선/.test(JSON.stringify(Object.keys(p.stocks).map((c) => [V.title(p, c, []).main.split(' · ')[0], V.mark(p.stocks[c])]))));
 }
+// 손절·피벗 골라 그리기, 순위를 뺄 등급, past
+{
+  const F1 = {state: '지지 중', top: 100}, LS = [L('D', 'pivot', 100, '피벗'), L('D', 'stop', 90, '손절 -14.6% · 손절폭 초과'), L('D', 'support', 95, '지지1')];
+  const mk = (tier, more = {}) => ({tier, rank: 3, setup: '눌림', setup_name: '10일선 눌림', why: '', lines: LS, ...more}), put = (o) => V.parse({version: 1, date: '2026-12-28', stocks: o});
+  const kinds = (tier, more) => V.shown(put({A: mk(tier, more)}).stocks.A).map((x) => x.kind).join();
+  same('픽·관심은 손절과 피벗 모두', ['픽', '관심'].flatMap((t) => [kinds(t), kinds(t, {flow: F1})]), Array(4).fill('pivot,stop,support'));
+  same('기준미달은 손절 없음, 피벗은 flow가 없을 때만', [kinds('기준미달'), kinds('기준미달', {flow: F1})], ['pivot,support', 'support']);
+  same('다른 등급과 모르는 등급도 기준미달처럼', ['지난 픽', '흐름', '다음 순위', '새 등급', undefined].map((t) => kinds(t, {flow: F1})), Array(5).fill('support'));
+  same('못 읽는 flow는 없는 것으로', kinds('기준미달', {flow: {state: '새 상태', top: 1}}), 'pivot,support');
+  same('없는 종목은 빈 목록', V.shown(undefined), []);
+  // 순위
+  const q = put({A: mk('지난 픽'), B: mk('기준미달', {past: {pick_date: '2026-12-16'}}), C: mk('흐름'), D: mk('픽', {past: {pick_date: '2026-12-23'}}), E: mk('다음 순위')}), z = q.stocks;
+  same('지난 픽·흐름은 순위 없이', [V.title(q, 'A', []).main, V.mark(z.A, '지난 픽'), V.mark(z.C, '흐름')], ['지난 픽 · 10일선 눌림', '눌림', '눌림']);
+  same('지난 픽 묶음 안에서는 원래 등급의 순위도 뺌', [V.mark(z.B, '지난 픽'), V.mark(z.B, '기준미달'), V.title(q, 'B', []).main], ['눌림', '3위 · 눌림', '기준미달 3위 · 10일선 눌림']);
+  // past: 등급과 상관없이 모으고 원래 등급에도 남긴다. 최근에 고른 것부터, 날짜를 모르면 뒤에
+  const g = Object.fromEntries(V.groups(q)); same('tier나 past가 있으면 지난 픽에', [g['지난 픽'], g['픽'], g['기준미달'], g['다음 순위']], [['D', 'B', 'A'], ['D'], ['B'], ['E']]);
+  same('past가 이상해도 안 깨짐', [null, 3, 'x', [], {}, {pick_date: '어제'}].map((v) => (V.groups(put({A: mk('픽', {past: v})})).find((x) => x[0] === '지난 픽') || [0, []])[1].length), [0, 0, 0, 0, 1, 1]);
+  same('넘기는 순서에서 한 번씩만', V.order([], q, []), ['D', 'B', 'A', 'C', 'E']);
+}
 // 이어지는 추세. 사라는 신호가 아니고 기준 저점은 손절가가 아니다
 {
   const raw = () => JSON.parse(JSON.stringify(require('./levels_sample.json'))), p = V.parse(raw()), s = p.stocks, HL = '204320', LG = '064400', AN = '053800', SI = '036710', BI = '126340', KA = '003490', SU = '236200', HMM = '011200';

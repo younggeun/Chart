@@ -144,9 +144,17 @@ const TESTS = [
     await p.click('.fold:has-text("강한 종목")'); l = await text('list'); ok('펼침', /강한 종목 2 SFA반도체 미코/.test(l), l.slice(0, 200)); await p.click('.fold:has-text("흐름 6")'); l = await text('list'); ok('통째로 접힘', !l.includes('강한 종목'), l.slice(0, 200));
   }, {level: FLOW2}],
   ['지난 픽', PHONE, HOME + '036540', async ({p, ok, text, tf, drawn, sheet}) => {   // 이름표만. 옛 파일에 남은 hold는 무시한다
-    ok('머리 줄', /^지난 픽/.test(await text('lv')), await text('lv')); await sheet('[data-set=lv]'); const t = await drawn(() => tf('d')), w = /진입|내 손절|2R|시가 매도|내일 매도|이어지는 픽/; ok('선도 이름표도 없음', t.length > 10 && !t.some((v) => w.test(v)), t.filter((v) => w.test(v)));
+    ok('머리 줄', /^지난 픽 ·/.test(await text('lv')), await text('lv')); await sheet('[data-set=lv]'); const t = await drawn(() => tf('d')), w = /진입|내 손절|2R|시가 매도|내일 매도|이어지는 픽/; ok('선도 이름표도 없음', t.length > 10 && !t.some((v) => w.test(v)), t.filter((v) => w.test(v)));
     await p.click('#name'); const l = await text('list'); ok('목록', /지난 픽 1 SFA반도체/.test(l) && !/일째/.test(l), l.slice(0, 120)); ok('글자가 하나도 없음', !w.test(await p.evaluate(() => document.body.textContent)));
   }, {level: (() => { const j = JSON.parse(FLOW2); Object.assign(j.stocks['036540'], {tier: '이어지는 픽', hold: {state: '내일 매도', pick_date: '2026-12-16', entry_date: '2026-12-17', days: 6, entry: 9350, stop: 8806, t2: 10438, ret: 0.5, r: 0.1}}); return JSON.stringify(j); })()}],
+  ['손절과 피벗 골라 그리기', PHONE, HOME + '036540', async ({p, st, ok, text, tf, drawn, sheet}) => {
+    await sheet('[data-set=lv]'); const see = async (tier, flow, past) => {
+      const j = JSON.parse(FLOW2), s = j.stocks['036540']; s.tier = tier; if (!flow) delete s.flow; if (past) s.past = {pick_date: '2026-12-16'}; s.lines.push({tf: 'D', kind: 'pivot', price: 9500, label: '피벗'}, {tf: 'D', kind: 'stop', price: 9200, label: '손절 -12.8% · 손절폭 초과'});
+      st.level = JSON.stringify(j); await p.goto('about:blank'); await p.goto(base + HOME + '036540'); await p.waitForTimeout(700); const t = await drawn(() => tf('d')); return ['피벗', '손절'].filter((w) => t.some((v) => v.startsWith(w))).join();
+    };
+    for (const [tier, flow, want] of [['픽', 1, '피벗,손절'], ['기준미달', 1, ''], ['기준미달', 0, '피벗']]) { const got = await see(tier, flow); ok(`${tier} flow ${flow}`, got === want, got); }
+    await see('기준미달', 1, 1); await p.click('#name'); const l = await text('list'); ok('past면 지난 픽에도', /지난 픽 1 SFA반도체 관심/.test(l), l.slice(0, 100));
+  }, {level: FLOW2}],
   ['모르는 상태와 등급', PHONE, HOME + '036540', async ({ok, text, tf, drawn}) => { ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10); ok('흐름 줄 없음', await text('flow') === null); }, {level: FLOW2.replace(/"강한 종목"/g, '"새 상태"').replace(/"다음 순위"/g, '"새 등급"')}],
   ['비교 고르기', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet, until}) => {
     await tf('d'); await p.click('#ind'); await p.click('#cmps button:has-text("비교 추가")');

@@ -9,6 +9,8 @@
   const ymd = (v) => (/^\d{4}-\d\d-\d\d$/.test(v) ? v : ''), num = (v) => (Number.isFinite(v) ? v : null), won = (v) => (Number.isFinite(v) && v > 0 ? v : null);
   // 지난 픽: 앞서 픽한 종목 중 종가가 아직 손절 자리를 안 깬 것. 이름표만 보인다. 옛 파일에 남은 hold 칸은 읽지 않는다
   const HELD = '지난 픽', OLD = '이어지는 픽';   // OLD: 2026-12-26 전 파일의 이름
+  // past: 등급과 상관없이 지난 픽이면 붙는 칸(2026-12-28 저녁부터). 고른 날이 이상해도 지난 픽으로는 본다
+  const pasted = (q) => (q && typeof q === 'object' && !Array.isArray(q) ? {date: ymd(q.pick_date)} : null);
   // 이어지는 추세: 시작한 추세가 아직 안 깨진 종목. 사라는 신호가 아니고, base는 손절가가 아니라 추세가 끝나는 기준이다
   const TREND = '이어지는 추세';
   const trending = (q) => (!q || !['진행', '쉬는 중'].includes(q.state) || !ymd(q.date) || !won(q.pivot) ? null
@@ -25,7 +27,7 @@
     for (const [code, s] of Object.entries(j.stocks)) {
       if (!s || typeof s !== 'object') continue;
       const lines = (Array.isArray(s.lines) ? s.lines : []).filter((x) => x && ['D', 'W', 'M'].includes(x.tf) && KIND.includes(x.kind) && Number.isFinite(x.price) && x.price > 0);
-      stocks[code] = {tier: s.tier === OLD ? HELD : text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), trend: trending(s.trend), flow: flowing(s.flow), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
+      stocks[code] = {tier: s.tier === OLD ? HELD : text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), past: pasted(s.past), trend: trending(s.trend), flow: flowing(s.flow), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
     }
     return {date: text(j.date), stocks};
   };
@@ -43,6 +45,9 @@
   // 보는 봉마다 처음에 켜 두는 선. P = 피벗·손절
   const defaults = (tf) => ({P: 1, H4: 0, D: 0, W: 0, M: 0, ...({d: {D: 1}, w: {W: 1}, m: {M: 1}}[tf] || {H4: 1, D: 1})});
   const pick = (lines, on) => lines.filter((x) => on[x.kind === 'pivot' || x.kind === 'stop' ? 'P' : x.tf]);
+  // 손절은 픽·관심만, 피벗은 픽·관심이거나 흐름이 없을 때만 그린다(흐름이 있으면 돌파선이 그 역할)
+  const MAIN = ['픽', '관심'];
+  const shown = (s) => (s ? s.lines.filter((x) => MAIN.includes(s.tier) || (x.kind === 'stop' ? false : x.kind !== 'pivot' || !s.flow)) : []);
   const COLOR = {resistance: '#E24B4A', stop: '#E24B4A', pivot: '#BA7517', support: '#1D9E75'};
   const LOOK = {H4: [1, [2, 3]], D: [1.3, []], W: [1.3, [12, 5]], M: [2.2, [9, 5]]};
   const COLOR4 = {resistance: '#E0569B', support: '#1E9BD7'};   // 4시간봉은 일·주·월봉과 색으로도 구분한다
@@ -72,13 +77,14 @@
 
   // ---------- 머리 줄 ----------
   const stale = (date, days) => { const t = +date.replace(/\D/g, ''); return days.filter((x) => x > t).length > 3; };
+  const place = (s, tier) => (s.rank && tier !== HELD && tier !== FLOW ? `${s.rank}위` : '');   // 지난 픽·흐름의 순위는 뜻이 없다
   // days: 차트 일봉의 날짜들
   const title = (doc, code, days) => {
     const s = doc && doc.stocks[code];
     if (!s) return {main: '', date: '스크리너 레벨 없음'};
     const [, m, d] = doc.date.split('-');
     return {
-      main: s.tier === FLOW ? '' : [s.tier + (s.rank ? ` ${s.rank}위` : ''), s.setup_name, s.why === s.setup_name ? '' : s.why].filter(Boolean).join(' · '),
+      main: s.tier === FLOW ? '' : [[s.tier, place(s, s.tier)].filter(Boolean).join(' '), s.setup_name, s.why === s.setup_name ? '' : s.why].filter(Boolean).join(' · '),
       date: `레벨 ${+m}/${+d}` + (stale(doc.date, days) ? ' · 레벨 기준일 오래됨' : ''),
     };
   };
@@ -131,7 +137,7 @@
   const flowMark = (q) => (q.fresh ? '새로' : '');
 
   // ---------- 종목 목록 ----------
-  const TIER = ['픽', HELD, '관심', '기준미달', '다음 순위'];
+  const TIER = ['픽', '관심', '기준미달', '다음 순위'];
   // 흐름 묶음도 원래 등급과 별도로 모은다. 등급은 흐름인데 flow를 못 읽었으면 맨 뒤
   const flows = (doc) => {
     const s = doc.stocks, at = (c) => (s[c].flow ? FSTATE.indexOf(s[c].flow.state) : 9);
@@ -141,10 +147,12 @@
   const flowParts = (doc, codes) => [...FSTATE, ETC].map((t) => [t, codes.filter((c) => (doc.stocks[c].flow ? doc.stocks[c].flow.state : ETC) === t)]).filter((x) => x[1].length);
   const groups = (doc) => {
     if (!doc) return [];
-    const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, past, watch, ...rest] = TIER.map(of);
-    return [top, ...(past[1].length ? [past] : []), watch, ...flows(doc), ...rest];
+    const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, watch, ...rest] = TIER.map(of);
+    // 지난 픽은 원래 등급과 별도로 한 번 더 모은다. 최근에 고른 것부터, 날짜를 모르면 뒤에
+    const s = doc.stocks, day = (c) => (s[c].past ? s[c].past.date : ''), past = Object.keys(s).filter((c) => s[c].past || s[c].tier === HELD).sort((a, b) => (day(a) === day(b) ? (a < b ? -1 : 1) : day(a) > day(b) ? -1 : 1));
+    return [top, ...(past.length ? [[HELD, past]] : []), watch, ...flows(doc), ...rest];
   };
-  const mark = (s) => [s.rank ? `${s.rank}위` : '', s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
+  const mark = (s, tier = s.tier) => [place(s, tier), s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
   // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
   const order = (fav, doc, top) => [...new Set([...fav, ...groups(doc).flatMap((g) => g[1]), ...top])];
   // loop: 끝에서 처음으로, 처음에서 끝으로 이어짐
@@ -187,6 +195,6 @@
     return [...side('support', '지지', all.filter((x) => round(x[0]) < c).reverse()), ...side('resistance', '저항', all.filter((x) => round(x[0]) > c))];
   };
 
-  const api = {parse, load, defaults, pick, style, combine, spread, stale, title, trendHead, trendLines, trendSpan, flowHead, flowLines, flowMark, flowParts, behind, groups, mark, order, step, swings, merge, h4};
+  const api = {parse, load, defaults, pick, shown, style, combine, spread, stale, title, trendHead, trendLines, trendSpan, flowHead, flowLines, flowMark, flowParts, behind, groups, mark, order, step, swings, merge, h4};
   if (typeof module !== 'undefined') module.exports = api; else root.Levels = api;
 })(this);
