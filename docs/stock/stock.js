@@ -153,11 +153,18 @@
     if (LV && levels !== undefined) { const t = LV.title(levels, D.code, d.t); $('#lv span').textContent = t.main; $('#lv small').textContent = t.date;
       const h = LV.holdHead(levels, D.code), q = holdOf(D.code); $('#hold').hidden = $('#holdrow').hidden = !h; $('[data-hold=r2]').hidden = !(q && q.t2);   // 이어지는 픽이 아니면 줄도 버튼도 없다
       if (h) { $('#hold b').textContent = h.sell; $('#hold span').textContent = h.text; $('#hold small').textContent = h.date; }
-      const fl = LV.flowHead(levels, D.code); $('#flow').hidden = $('#flowrow').hidden = !fl; $('#flow').textContent = fl || '';
+      const fl = LV.flowHead(levels, D.code, d.t, flowOf(D.code) ? C.volRatio(d.v, d.t, 0).map(C.times) : []); $('#flow').hidden = $('#flowrow').hidden = !fl; $('#flow').textContent = fl || '';
       const w = LV.trendHead(levels, D.code), e = $('#trend'); e.hidden = $('#trendrow').hidden = !w;
       if (w) { e.textContent = w; e.style.fontSize = ''; const k = e.clientWidth / e.scrollWidth; if (k < 1) e.style.fontSize = Math.max(9, Math.floor(12 * k * 10) / 10) + 'px'; }   // 긴 줄은 글자를 줄여 한 줄에
     }
     summary();
+  };
+  // 마지막 봉이 아직 안 끝났는지. 장중에 받아 둔 데이터면 현재가가 없어도 안 끝난 것
+  const partial = () => {
+    if (F || S.tf === 'w' || S.tf === 'm') return true;
+    if (now) return now.open;
+    const u = D.updated || '', t = D.d.t[D.d.t.length - 1];
+    return +u.slice(0, 10).replace(/-/g, '') === t && u.slice(11) < '15:40';
   };
   const nowPx = () => (F ? B : D.d).c[(F ? B : D.d).c.length - 1];
   const summary = () => {
@@ -316,8 +323,10 @@
     // 거래량
     const bodyW = Math.max(1, Math.min(view.bw * 0.72, view.bw - 1)), thin = view.bw < 2.4;
     const hot = (i) => S.on.vc && I.vr[i] >= HOT;
+    let volTop = 0;
     if (S.on.vol) {
       let mv = 0; for (let i = from; i <= to; i++) mv = Math.max(mv, B.v[i]);
+      volTop = mv;
       g.globalAlpha = 0.3;
       if (mv) for (let i = from; i <= to; i++) { const h = B.v[i] / mv * mh * 0.12; g.fillStyle = B.c[i] >= B.o[i] ? css.up : css.dn; g.globalAlpha = hot(i) ? 0.65 : 0.3; g.fillRect(x(i) - bodyW / 2, mh - h, bodyW, h); }
       g.globalAlpha = 1;
@@ -448,6 +457,21 @@
       g.fillStyle = q.fill ? '#fff' : q.dim ? css.mut : css.fg; g.fillText(q.t, x0 + 5, yy + 0.5);
     });
     g.globalAlpha = 1;
+    // 거래량: 짚은 봉(없으면 마지막 봉)이 평소의 몇 배인지, 3배 넘은 봉에는 막대 위에 숫자. 글자 줄은 가장 높은 막대의 숫자보다 위에 둔다
+    if (S.on.vol && volTop > 0) {
+      if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
+      const i = cross ? cross.i : N - 1, t = C.volWord(B.v[i], I.vr[i], i === N - 1 && partial()), free = (r) => !taken.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+      g.font = '11px ' + css.font; g.textAlign = 'left';
+      const w = g.measureText(t).width, yy = mh - mh * 0.12 - 19, at = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).filter((v) => v > 7 && v + w < pw - 4).sort((m, n) => m - n)].find((v) => free({x0: v - 3, x1: v + w + 3, y0: yy - 6, y1: yy + 6})) || 7;
+      g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(t, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
+      g.font = '600 10px ' + css.font; g.textAlign = 'center';
+      for (const k of C.volPeaks(I.vr, from, to)) {
+        const s = C.times(I.vr[k]), hw = g.measureText(s).width / 2, px = Math.max(hw + 2, x(k)), r = {x0: px - hw - 2, x1: px + hw + 2, y0: 0, y1: 0}; r.y1 = mh - B.v[k] / volTop * mh * 0.12 - 1; r.y0 = r.y1 - 11;
+        if (r.x1 > pw || !free(r)) continue;
+        taken.push(r); g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(r.x0, r.y0, r.x1 - r.x0, 11); g.globalAlpha = 1; g.fillStyle = B.c[k] >= B.o[k] ? css.up : css.dn; g.fillText(s, px, r.y0 + 6);
+      }
+      g.textAlign = 'left';
+    }
     g.font = '11px ' + css.font;
     g.restore();
 

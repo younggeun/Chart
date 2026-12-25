@@ -134,9 +134,11 @@
 
   // ---------- 흐름 ----------
   // 오늘 돌파면 방금 뚫은 가격이 지지라서 '가까운 지지 없음'을 쓰지 않는다
-  const flowHead = (doc, code) => {
+  // days·vols: 일봉 날짜와 거래량 배수 글자. 상태는 레벨 기준일 것이라 배수도 그날 봉의 것을 쓴다
+  const flowHead = (doc, code, days = [], vols = []) => {
     const q = doc && doc.stocks[code] && doc.stocks[code].flow; if (!q) return null;
-    return [FLOW, q.state, q.fresh && '새로', !q.sup && q.state !== BROKE && '가까운 지지 없음'].filter(Boolean).join(' · ');
+    const vol = vols[days.indexOf(+doc.date.replace(/\D/g, ''))];
+    return [FLOW, q.state, q.fresh && '새로', !q.sup && q.state !== BROKE && '가까운 지지 없음', vol && '거래량 ' + vol].filter(Boolean).join(' · ');
   };
   // now: 지금 가격. band: 가격 위아래로 칠할 폭
   const FLOWC = {top: '#5a56d6', sup: '#1D7F5F'};

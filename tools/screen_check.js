@@ -1,0 +1,137 @@
+/* 화면 검사: 진짜 브라우저로 페이지를 열어 눌러 본다. node tools/screen_check.js [이름 일부]
+   playwright가 필요하다 (npm i --no-save playwright). 이미 깔린 크롬을 쓰려면 CHROME=chrome.
+   시세는 모두 지어낸 것이고 바깥으로는 아무 요청도 나가지 않는다. 그래서 받아 둔 종목 데이터가 없어도 돈다. */
+const {chromium, devices} = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const DOCS = path.join(__dirname, '../docs'), FLOW = fs.readFileSync(path.join(__dirname, 'flow_sample.json'), 'utf8'), only = process.argv[2] || '';
+const {defaultBrowserType, ...PHONE} = devices['iPhone 13'], SMALL = {...PHONE, viewport: {width: 320, height: 568}}, PC = {viewport: {width: 1280, height: 800}, colorScheme: 'dark'};
+
+// ---------- 지어낸 국내 시세 ----------
+const LAST = 20261224, STOCKS = JSON.parse(FLOW).stocks, BOOST = {'064400': 1.2};   // 마지막 날 거래량이 평소의 몇 배인지
+const days = (n) => { const out = [], d = new Date(Date.UTC(2026, 11, 24)); while (out.length < n) { if (d.getUTCDay() % 6) out.unshift(+d.toISOString().slice(0, 10).replace(/-/g, '')); d.setUTCDate(d.getUTCDate() - 1); } return out; };
+const bars = (t, close, boost = 1, top = 0) => {
+  const n = t.length, f = (i) => Math.round(close * (0.55 + 0.45 * i / (n - 1) + 0.06 * Math.sin((n - 1 - i) / 9)));
+  const b = {t, o: [], h: [], l: [], c: [], v: []};
+  t.forEach((_, i) => { const o = f(Math.max(0, i - 1)), c = f(i); b.o.push(o); b.c.push(c); b.h.push(Math.round(Math.max(o, c) * 1.01)); b.l.push(Math.round(Math.min(o, c) * 0.99)); b.v.push(i === n - 1 ? 1e6 * boost : i === n - 25 ? 5e6 : 1e6); });
+  if (top) b.h[n - 12] = top;   // 돌파선이 화면 안에 들어오게
+  return b;
+};
+const stock = (code) => {
+  const s = STOCKS[code], t = days(300), week = (d) => { const x = new Date(Date.UTC(d / 1e4 | 0, (d / 100 | 0) % 100 - 1, d % 100)); x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7); return +x.toISOString().slice(0, 10).replace(/-/g, ''); };
+  return {code, name: s.name, market: '코스피', type: 'stock', updated: '2026-12-24 21:00', d: bars(t, s.close, BOOST[code], (s.flow || {}).top), w: bars([...new Set(t.map(week))], s.close), m: bars([...new Set(t.map((x) => x / 100 | 0))], s.close), h4: bars(t.flatMap((x) => [x * 100 + 9, x * 100 + 13]), s.close)};
+};
+const h1 = (code) => bars(days(60).flatMap((x) => [9, 10, 11, 12, 13, 14, 15].map((h) => x * 100 + h)), STOCKS[code].close);
+const LIST = {updated: '2026-12-24 21:00', scope: '', items: Object.entries(STOCKS).map(([c, s]) => [c, s.name, s.market, 0])};
+const TYPE = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'};
+const server = http.createServer((q, r) => {
+  const p = decodeURIComponent(q.url.split('?')[0]), m = p.match(/^\/stock\/data\/(.+?)(\.h1)?\.json(\.gz)?$/);
+  if (m) { const j = m[1] === 'list' ? LIST : STOCKS[m[1]] ? (m[2] ? h1(m[1]) : stock(m[1])) : null; r.writeHead(j ? 200 : 404); return r.end(j ? JSON.stringify(j) : ''); }
+  const f = path.join(DOCS, p.endsWith('/') ? p + 'index.html' : p);
+  if (!f.startsWith(DOCS) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, {'content-type': TYPE[path.extname(f)] || 'application/octet-stream'}); r.end(fs.readFileSync(f));
+});
+
+// ---------- 지어낸 선물 시세 ----------
+const MIN = 6e4, STEP = {'1m': MIN, '5m': 5 * MIN, '30m': 30 * MIN, '1h': 60 * MIN, '4h': 240 * MIN, '1d': 1440 * MIN}, PRICE = {'xyz:XYZ100': 27000, 'xyz:NVDA': 136, BTC: 98000}, price = (c) => PRICE[c] || 100;
+const candles = (coin, iv, from, end) => { const st = STEP[iv], o = []; for (let t = Math.max(Math.ceil(from / st), Math.floor(end / st) - 600) * st; t <= end; t += st) { const f = (x) => price(coin) * (1 + 0.08 * Math.sin(x / 60)), p = f(t / st - 1), q = f(t / st); o.push({t, o: '' + p, h: '' + Math.max(p, q) * 1.004, l: '' + Math.min(p, q) * 0.996, c: '' + q, v: '10000', i: iv}); } return o; };
+
+let bad = 0, browser, base;
+const run = async (name, dev, page, act, set = {}) => {
+  if (!name.includes(only)) return;
+  const fails = [], ctx = await browser.newContext(dev), p = await ctx.newPage(), st = {level: FLOW, quote: null, down: false, ...set}, cors = {'access-control-allow-origin': '*'};
+  p.setDefaultTimeout(8000); p.on('pageerror', (e) => fails.push('오류 ' + e.message));
+  await p.route((u) => u.origin !== base, async (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.endsWith('/levels/latest.json')) return st.level === null ? r.abort() : r.fulfill({headers: cors, body: st.level});
+    if (u.hostname.startsWith('quote.') && u.searchParams.get('code') && !u.searchParams.get('tf') && st.quote) return r.fulfill({headers: cors, json: {code: u.searchParams.get('code'), ...st.quote}});
+    if (u.hostname === 'api.hyperliquid.xyz' && !st.down) {
+      const q = JSON.parse(r.request().postData());
+      if (q.type === 'candleSnapshot') return r.fulfill({headers: cors, json: candles(q.req.coin, q.req.interval, q.req.startTime, Date.now())});
+      const list = q.dex ? ['xyz:XYZ100', 'xyz:NVDA'] : ['BTC'];
+      return r.fulfill({headers: cors, json: [{universe: list.map((n) => ({name: n}))}, list.map((c) => ({midPx: '' + price(c), markPx: '' + price(c), prevDayPx: '' + price(c), dayNtlVlm: '1'}))]});
+    }
+    return r.abort();
+  });
+  await p.routeWebSocket(/^wss:/, () => {});
+  await p.addInitScript(() => {   // 캔버스에 쓴 글자를 모아 둔다. 그릴 때마다 지우고 새로 모은다
+    const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.clearRect; window.__t = [];
+    P.fillText = function (t, ...a) { if (this.canvas.id === 'cv') { window.__t.push(String(t)); if (window.__t.length > 3000) window.__t.splice(0, 1500); } return f.call(this, t, ...a); };
+  });
+  const o = {
+    p, st, ok: (n, v, x = '') => { if (!v) fails.push(n + (x === '' ? '' : ` (${typeof x === 'string' ? x : JSON.stringify(x)})`)); },
+    text: (id) => p.evaluate((i) => { const e = document.getElementById(i); return !e || e.hidden ? null : e.innerText.replace(/\s+/g, ' ').trim(); }, id),
+    drawn: async (f) => { await p.evaluate(() => { window.__t = []; }); await f(); await p.waitForTimeout(350); return p.evaluate(() => window.__t); },
+    until: (f, a) => p.waitForFunction(f, a).then(() => true, () => false),
+    tf: (k) => p.click(`[data-tf=${k}]`),
+    sheet: async (...sel) => { await p.click('#ind'); for (const s of sel) { if (!await p.locator(s).isVisible()) await p.click('#unfold'); await p.click(s); } await p.click('#done'); await p.waitForTimeout(250); },
+    pixels: () => p.evaluate(() => document.getElementById('cv').toDataURL()),
+    touch: async (pts) => { const c = await ctx.newCDPSession(p), T = (type, a) => c.send('Input.dispatchTouchEvent', {type, touchPoints: a}); await T('touchStart', [pts[0]]); for (const q of pts.slice(1)) { await T('touchMove', [q]); await p.waitForTimeout(16); } await T('touchEnd', []); await p.waitForTimeout(700); },
+  };
+  o.slide = (x0, x1, y) => o.touch(Array.from({length: 9}, (_, i) => ({x: x0 + (x1 - x0) * i / 8, y})));
+  o.pan = async () => { const b = await p.locator('#cv').boundingBox(); await o.slide(b.x + 100, b.x + 300, b.y + b.height * 0.4); };   // 지난 봉 쪽으로 민다. 피보나치 손잡이를 잡지 않게 지표를 끄고 쓴다
+  try { await p.goto(base + page); o.ok('열림', await o.until(() => /\d/.test(document.getElementById('last').textContent) && !document.getElementById('msg').textContent)); await p.waitForTimeout(400); await act(o); } catch (e) { fails.push('멈춤 ' + e.message.split('\n')[0]); }
+  if (fails.length && process.env.SHOT) await p.screenshot({path: path.join(process.env.SHOT, name.replace(/\W+/g, (s) => (/[가-힣]/.test(s) ? s.replace(/\s/g, '_') : '_')) + '.png')}).catch(() => {});
+  await ctx.close(); if (fails.length) bad++;
+  console.log(fails.length ? '실패' : '통과', name, fails.join(' / '));
+};
+
+const HOME = '/stock/#', FUT = '/stock/futures.html#';
+const TESTS = [
+  ['국내 봉 바꾸기', PHONE, HOME + '437730', async ({ok, text, tf, drawn}) => {
+    ok('이름과 가격', await text('nm') === '삼현' && await text('last') === '78,200', await text('last'));
+    for (const k of ['d', 'w', 'm', 'h4', 'h1']) { const t = await drawn(() => tf(k)); ok(k + ' 그림', t.length > 10 && t.some((v) => v.startsWith('거래량 ')), t.slice(0, 5)); }
+  }],
+  ['국내 밀기와 처음으로', PHONE, HOME + '437730', async ({p, ok, tf, sheet, pan}) => {
+    await tf('d'); await sheet('#none'); await pan(); ok('지난 봉', await p.locator('#home').isVisible()); await p.click('#home'); await p.waitForTimeout(200); ok('처음으로', await p.locator('#home').isHidden());
+  }],
+  ['국내 지표 모두', PHONE, HOME + '437730', async ({p, ok, tf, sheet, drawn}) => {
+    await tf('d'); for (const s of ['base', 'lv', 'fib', 'ict']) await sheet(`[data-set=${s}]`);
+    const n = await p.evaluate(() => { document.querySelector('#none').click(); const b = [...document.querySelectorAll('[data-ma],[data-on],[data-sub],[data-lv]')]; b.forEach((e) => { if (e.getAttribute('aria-pressed') !== 'true') e.click(); }); return b.length; });
+    ok('단추', n > 15, n); ok('다 켜도 그려짐', (await drawn(() => tf('w'))).length > 10);
+  }],
+  ['국내 찾기', PHONE, HOME + '437730', async ({p, ok, text, until}) => {
+    await p.click('#name'); const list = await text('list'); ok('흐름 묶음', /흐름 5 LG씨엔에스 오늘 돌파 안랩 지지 중 하이브 지지 중 삼현 지지 중 · 새로 HL만도 뚫었다 밀림 · 새로/.test(list), list);
+    for (const [q, name] of [['하이', '하이브'], ['ㅎㅇㅂ', '하이브'], ['0112', 'HMM']]) { await p.fill('#q', q); ok(q, (await text('list')).startsWith(name), await text('list')); }
+    await p.fill('#q', '하이'); await p.click('.it'); ok('고르면 바뀜', await until(() => document.getElementById('nm').textContent === '하이브'));
+  }],
+  ['국내 넘기기', PHONE, HOME + '064400', async ({p, ok, text, tf, slide, until}) => {
+    await tf('d'); await p.waitForTimeout(1200); await slide(320, 60, 180); ok('다음 종목', await until(() => document.getElementById('nm').textContent === '안랩'), await text('nm'));
+    await p.waitForTimeout(800); await slide(60, 320, 180); ok('앞 종목', await until(() => document.getElementById('nm').textContent === 'LG씨엔에스'), await text('nm'));
+  }],
+  ['흐름 머리 줄과 선', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet}) => {
+    await sheet('[data-set=lv]'); let t = await drawn(() => tf('d'));
+    ok('돌파선', t.includes('돌파선 91,500 +17.0%'), t.filter((v) => /돌파|지지/.test(v))); ok('지지', t.includes('지지 76,900 · 이전 고점')); ok('머리 줄', await text('flow') === '흐름 · 지지 중 · 새로 · 거래량 1.0배', await text('flow'));
+    await sheet('[data-hold=flow]'); t = await drawn(() => tf('d')); ok('끄면 없음', !t.some((v) => v.startsWith('돌파선')));
+    await p.reload(); await p.waitForTimeout(1000); t = await drawn(() => tf('d')); ok('꺼진 채로 남음', t.length > 0 && !t.some((v) => v.startsWith('돌파선')));
+  }],
+  ['흐름 오늘 돌파', PHONE, HOME + '064400', async ({ok, text, tf, drawn, sheet}) => {
+    await sheet('[data-set=lv]'); const t = await drawn(() => tf('d')); ok('뚫은 가격이 지지', t.includes('지지 103,000') && !t.some((v) => v.startsWith('돌파선')), t.filter((v) => /돌파|지지/.test(v)));
+    ok('머리 줄', await text('flow') === '흐름 · 오늘 돌파 · 거래량 1.2배', await text('flow'));
+  }],
+  ['흐름 없는 종목', PHONE, HOME + '011200', async ({p, ok, text}) => { ok('줄 없음', await text('flow') === null); await p.click('#ind'); ok('단추 없음', await p.locator('#flowrow').isHidden()); }],
+  ['거래량 배수', PHONE, HOME + '064400', async ({ok, tf, drawn, sheet}) => {
+    let t = await drawn(() => tf('d')); ok('마지막 봉', t.includes('거래량 120만 · 평소의 1.2배'), t.filter((v) => v.includes('배'))); ok('3배 넘은 봉에 숫자', t.includes('5.0배'), t.filter((v) => v.endsWith('배')));
+    t = await drawn(() => tf('w')); ok('주봉은 지금까지', t.some((v) => /거래량 .*지금까지 평소의/.test(v)));
+    await sheet('[data-on=vol]'); t = await drawn(() => tf('d')); ok('거래량을 끄면 없음', !t.some((v) => v.startsWith('거래량')));
+  }],
+  ['장중 현재가', PHONE, HOME + '064400', async ({ok, text, tf, drawn, until}) => {
+    ok('값 바뀜', await until(() => document.getElementById('last').textContent === '106,000'), await text('last')); ok('장중', /장중 10:30/.test(await text('now')), await text('now'));
+    const t = await drawn(() => tf('d')); ok('지금까지', t.includes('거래량 40만 · 지금까지 평소의 0.4배'), t.filter((v) => v.startsWith('거래량')));
+  }, {quote: {t: 20261228, at: '10:30', open: true, o: 105000, h: 107000, l: 104000, c: 106000, v: 400000}}],
+  ['레벨 파일 없음', PHONE, HOME + '437730', async ({ok, text, tf, drawn}) => { ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10); ok('알림 줄', /스크리너 레벨 없음/.test(await text('lv')), await text('lv')); }, {level: null}],
+  ['레벨 파일 망가짐', PHONE, HOME + '437730', async ({ok, tf, drawn}) => ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10), {level: '<html>'}],
+  ['국내 좁은 폰', SMALL, HOME + '053800', async ({p, ok, tf}) => { await tf('d'); ok('옆으로 안 넘침', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }],
+  ['국내 PC', PC, HOME + '437730', async ({p, ok, tf, drawn}) => { ok('그림', (await drawn(() => tf('d'))).length > 10); const r = await p.locator('#cv').boundingBox(), t = await drawn(() => p.mouse.move(r.x + 300, r.y + 200)); ok('짚은 봉의 거래량', t.some((v) => v.startsWith('거래량 '))); await p.click('#zin'); await p.click('#zout'); await p.click('#all'); }],
+  // 종목을 바꿔도 앞 종목의 가격축이 남지 않아야 한다 (엔비디아가 나스닥 가격축으로 나온 적이 있다)
+  ['선물 종목 바꾸면 가격축', PHONE, FUT + 'XYZ100', async ({p, ok, text, drawn, until, sheet, pan}) => {
+    await p.click('[data-tf=h4]'); await sheet('#none'); await pan(); ok('밀림', await p.locator('#home').isVisible());
+    await p.click('#name'); await p.click('.it:has-text("엔비디아")'); ok('바뀜', await until(() => /엔비디아/.test(document.getElementById('nm').textContent)), await text('nm')); await p.waitForTimeout(600);
+    const t = await drawn(() => p.click('[data-tf=d]')), v = t.filter((x) => /^[\d,]+\.\d+$/.test(x)).map((x) => +x.replace(/,/g, '')); ok('100달러대 눈금만', v.length > 2 && v.every((x) => x > 40 && x < 400), v);
+  }],
+  ['선물 봉과 거래량', PC, FUT + 'BTC', async ({ok, tf, drawn, p}) => { for (const k of await p.$$eval('[data-tf]', (a) => a.map((e) => e.dataset.tf))) { await tf(k); await p.waitForTimeout(400); const t = await drawn(() => tf(k === 'h4' ? 'd' : 'h4')); ok(k, t.some((v) => /거래량 .*지금까지/.test(v)), t.slice(-4)); } }],
+];
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + server.address().port;
+  browser = await chromium.launch(process.env.CHROME ? {channel: process.env.CHROME} : {});
+  const left = [...TESTS]; await Promise.all(Array.from({length: 4}, async () => { while (left.length) await run(...left.shift()); }));   // 네 개씩 동시에
+  await browser.close(); server.close(); console.log('실패', bad); process.exit(bad ? 1 : 0);
+})();
