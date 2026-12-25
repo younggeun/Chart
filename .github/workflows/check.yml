@@ -1,0 +1,26 @@
+# 자동 검사. 작업 브랜치에 올릴 때마다 돌고, main에서는 data.yml이 배포 전에 불러 쓴다(실패하면 배포하지 않는다)
+name: check
+on:
+  push:
+    branches-ignore: [main]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref }}" }   # main이면 배포할 것과 같은 최신 커밋
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: 문법
+        run: for f in docs/*.js docs/stock/*.js worker/*.js; do node --check "$f" || exit 1; done
+      - name: 계산
+        run: |
+          for t in volume levels quote futures; do node tools/${t}_check.js > out.txt 2>&1 || { cat out.txt; exit 1; }; echo "$t $(tail -1 out.txt)"; done
+      - name: 화면 (한 번 실패하면 다시 해 보고, 두 번째도 실패하면 진짜 고장으로 본다)
+        run: |
+          npm i --no-save --silent playwright@1
+          CHROME=chrome node tools/screen_check.js || CHROME=chrome node tools/screen_check.js

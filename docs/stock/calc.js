@@ -124,6 +124,16 @@
       return m > 0 ? x / m : null;
     });
   };
+  // 거래량 글자. 판정(강함·약함)은 붙이지 않고 숫자만
+  const times = (r) => (r == null ? '' : (r >= 9.95 ? Math.round(r) : r.toFixed(1)) + '배');
+  const amount = (v) => {
+    const n = (x, d) => x.toLocaleString('ko-KR', {maximumFractionDigits: d});
+    return v >= 99995000 ? n(v / 1e8, v < 9.95e8 ? 1 : 0) + '억' : v >= 10000 ? n(v / 1e4, 0) + '만' : n(v, v < 100 ? 2 : 0);
+  };
+  // going: 아직 안 끝난 봉. 하루가 덜 지나 배수가 낮게 나온다
+  const volWord = (v, r, going) => `거래량 ${amount(v)}` + (r == null ? '' : ` · ${going ? '지금까지 ' : ''}평소의 ${times(r)}`);
+  // 막대 위에 숫자를 쓸 봉: 3배 이상, 큰 것부터 여섯 개
+  const volPeaks = (vr, from, to) => vr.map((r, i) => i).filter((i) => i >= from && i <= to && vr[i] >= 3).sort((a, b) => vr[b] - vr[a]).slice(0, 6);
   /* 매물대: from~to 봉의 거래량을 고가~저가에 고르게 나눠 담은 추정치. 칸은 같은 비율(%) 간격이라 눈금 종류와 상관없다.
      poc=가장 두꺼운 칸, val~vah=poc에서 두꺼운 쪽으로 넓혀 거래량의 70%를 담은 구간 */
   const profile = (B, from, to, bins = 100, share = 0.7) => {
@@ -141,6 +151,6 @@
     while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
     return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
-  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, volRatio, profile};
+  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, volRatio, times, amount, volWord, volPeaks, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);
