@@ -6,7 +6,7 @@
 - `docs/overview.js` 여덟 종목 한눈에 비교 (채널 위치와 변화)
 - `docs/runtime.js`, `docs/theme.css` 아티팩트가 주던 기능과 색을 대신하는 부분
 - `docs/data.json` 월봉·주봉 종가. `python -m tools.channel_data`로 갱신 (야후, 네이버)
-- `docs/stock/` 종목 차트 (코스피·코스닥 전 종목과 ETF). `stock.js` 화면, `calc.js` 지표 계산(이평선·RSI·MACD·SQZMOM·지그재그·HH/HL·ICT·매물대), `quote.js` 장중 현재가와 `minute.js` 5분·30분봉 (`worker/quote.js`를 올린 Cloudflare Workers에서, 점검은 `node tools/quote_check.js`), `levels.js` 스크리너가 매일 만드는 피벗·손절·지지·저항 가로선과 이어지는 픽·추세·흐름 (규격 `docs/specs/levels.md`, 점검은 `node tools/levels_check.js`), `compare.js` 고른 종목·ETF 1~3개와 %로 비교 (국내만)
+- `docs/stock/` 종목 차트 (코스피·코스닥 전 종목과 ETF). `stock.js` 화면, `calc.js` 지표 계산(이평선·RSI·MACD·SQZMOM·지그재그·HH/HL·ICT·매물대), `quote.js` 장중 현재가와 `minute.js` 5분·30분봉 (`worker/quote.js`를 올린 Cloudflare Workers에서, 점검은 `node tools/quote_check.js`), `levels.js` 스크리너가 매일 만드는 피벗·손절·지지·저항 가로선과 지난 픽·추세·흐름 (규격 `docs/specs/levels.md`, 점검은 `node tools/levels_check.js`), `compare.js` 고른 종목·ETF 1~3개와 %로 비교 (국내만)
 - `docs/stock/futures.html` 24시간 선물 차트 (코인, 국내, 지수, 해외, 원자재). 화면과 지표는 종목 차트와 같은 `stock.js`, `futures.js`가 시세를 대고 `hl.js`가 하이퍼리퀴드에서 받음. 검사는 `node tools/futures_check.js`
 - `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data`로 받고 (11분쯤, `--index`를 붙이면 코스피200·코스닥150만), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
 - `tools/screen_check.js` 화면 검사 (브라우저로 국내·선물 페이지를 눌러 봄, 시세는 지어낸 것, playwright 필요), `tools/volume_check.js` 거래량 배수 글자 검사, `tools/compare_check.js` 종목 비교 계산 검사, `tools/marks_check.js` SQZMOM·HH/HL·MACD 교차 계산 검사

@@ -6,8 +6,8 @@
 
   // ---------- 파일 ----------
   const text = (v) => (typeof v === 'string' ? v : '');
-  // 이어지는 픽: 앞선 날 픽이 아직 안 끝난 종목에만 있다. 모르는 state거나 꼭 필요한 칸이 망가졌으면 없는 것으로 본다
-  const KEEP = '유지', SELL = '내일 매도', WAIT = '진입 대기', HELD = '이어지는 픽';
+  // 지난 픽: 앞서 픽한 종목 중 종가가 아직 손절 자리를 안 깬 것. 모르는 state거나 꼭 필요한 칸이 망가졌으면 없는 것으로 본다
+  const KEEP = '유지', SELL = '내일 매도', WAIT = '진입 대기', HELD = '지난 픽', OLD = '이어지는 픽';   // OLD: 2026-12-26 전 파일의 이름
   const ymd = (v) => (/^\d{4}-\d\d-\d\d$/.test(v) ? v : ''), num = (v) => (Number.isFinite(v) ? v : null), won = (v) => (Number.isFinite(v) && v > 0 ? v : null);
   const held = (h) => {
     if (!h || ![KEEP, SELL, WAIT].includes(h.state) || !ymd(h.pick_date) || !won(h.entry) || !won(h.stop)) return null;
@@ -30,7 +30,7 @@
     for (const [code, s] of Object.entries(j.stocks)) {
       if (!s || typeof s !== 'object') continue;
       const lines = (Array.isArray(s.lines) ? s.lines : []).filter((x) => x && ['D', 'W', 'M'].includes(x.tf) && KIND.includes(x.kind) && Number.isFinite(x.price) && x.price > 0);
-      stocks[code] = {tier: text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), hold: held(s.hold), trend: trending(s.trend), flow: flowing(s.flow), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
+      stocks[code] = {tier: s.tier === OLD ? HELD : text(s.tier), rank: s.rank, setup: text(s.setup), setup_name: text(s.setup_name), why: text(s.why), hold: held(s.hold), trend: trending(s.trend), flow: flowing(s.flow), lines: lines.map((x) => ({tf: x.tf, kind: x.kind, price: x.price, label: text(x.label), src: text(x.src)}))};
     }
     return {date: text(j.date), stocks};
   };
@@ -88,7 +88,7 @@
     };
   };
 
-  // ---------- 이어지는 픽 ----------
+  // ---------- 지난 픽 ----------
   const md = (d) => d.split('-').slice(1).map(Number).join('/');
   const signed = (v) => { const s = Math.abs(v).toFixed(1); return (s === '0.0' ? '' : v > 0 ? '+' : '-') + s; };
   // 머리 줄. sell은 눈에 띄게 따로 쓴다. 수익률은 지금 가격이 아니라 파일 기준일 종가로 계산된 값이라 날짜를 붙인다
@@ -153,7 +153,7 @@
 
   // ---------- 종목 목록 ----------
   const TIER = ['픽', '관심', '기준미달', '다음 순위'], TURN = [SELL, KEEP, WAIT];
-  // 이어지는 픽 묶음은 원래 등급과 별도로 한 번 더 모은 것. 하나도 없으면 묶음도 없다
+  // 지난 픽 묶음은 원래 등급과 별도로 한 번 더 모은 것. 하나도 없으면 묶음도 없다
   const holding = (doc) => {
     const s = doc.stocks, key = (c) => { const h = s[c].hold; return h ? TURN.indexOf(h.state) + h.pick + c : '9' + c; };
     const a = Object.keys(s).filter((c) => s[c].hold || s[c].tier === HELD).sort((x, y) => (key(x) < key(y) ? -1 : 1)); return a.length ? [[HELD, a]] : [];

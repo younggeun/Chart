@@ -12,7 +12,7 @@
   const S = {...clone(DEF), ...load(KEY + '.set', {})};
   S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
   const lvOn = () => ({...LV.defaults(S.tf), ...S.lv[S.tf]});   // 켜고 끈 것은 보는 봉마다 따로 둔다
-  const holdOf = (code) => ((levels && levels.stocks[code]) || {}).hold || null;   // 이어지는 픽
+  const holdOf = (code) => ((levels && levels.stocks[code]) || {}).hold || null;   // 지난 픽
   const trendOf = (code) => ((levels && levels.stocks[code]) || {}).trend || null;   // 이어지는 추세
   const flowOf = (code) => ((levels && levels.stocks[code]) || {}).flow || null;   // 흐름
   let levels;   // 레벨 파일. 받는 중이면 undefined, 못 받았으면 null
@@ -153,7 +153,7 @@
     const isFav = fav.includes(D.code);
     $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
     if (LV && levels !== undefined) { const t = LV.title(levels, D.code, d.t); $('#lv span').textContent = t.main; $('#lv small').textContent = t.date;
-      const h = LV.holdHead(levels, D.code), q = holdOf(D.code); $('#hold').hidden = $('#holdrow').hidden = !h; $('[data-hold=r2]').hidden = !(q && q.t2);   // 이어지는 픽이 아니면 줄도 버튼도 없다
+      const h = LV.holdHead(levels, D.code), q = holdOf(D.code); $('#hold').hidden = $('#holdrow').hidden = !h; $('[data-hold=r2]').hidden = !(q && q.t2);   // 지난 픽이 아니면 줄도 버튼도 없다
       if (h) { $('#hold b').textContent = h.sell; $('#hold span').textContent = h.text; $('#hold small').textContent = h.date; }
       const fl = LV.flowHead(levels, D.code, d.t, flowOf(D.code) ? C.volRatio(d.v, d.t, 0).map(C.times) : []); $('#flow').hidden = $('#flowrow').hidden = !fl; $('#flow').textContent = fl || '';
       const w = LV.trendHead(levels, D.code), e = $('#trend'); e.hidden = $('#trendrow').hidden = !w;
@@ -395,7 +395,7 @@
     g.lineJoin = 'round';
     for (const n of maOn()) { g.strokeStyle = css['ma' + n]; g.lineWidth = n === 200 ? 2.2 : n === 50 ? 1.6 : 1.2; g.globalAlpha = n < 20 ? 0.85 : 1; path(I.ma[n], (v) => (v > 0 ? y(v) : mh)); }
     g.globalAlpha = 1;
-    // 이어지는 픽을 산 날: 봉 아래 작은 세모. 추세가 시작한 날은 빈 동그라미(매수 표시처럼 보이지 않게). 이평선에 가리지 않게 나중에 그린다
+    // 지난 픽을 산 날: 봉 아래 작은 세모. 추세가 시작한 날은 빈 동그라미(매수 표시처럼 보이지 않게). 이평선에 가리지 않게 나중에 그린다
     const eh = LV && S.hold ? holdOf(I.code) : null, ei = eh ? LV.entryAt(B.t, S.tf, eh) : -1;
     if (ei >= from && ei <= to) { const px = x(ei), py = Math.min(y(B.l[ei]) + 5, mh - 9); g.beginPath(); g.moveTo(px, py); g.lineTo(px - 5, py + 8); g.lineTo(px + 5, py + 8); g.closePath(); g.fillStyle = '#7d7a72'; g.fill(); g.strokeStyle = css.bg; g.stroke(); }
     if (span.at >= from && span.at <= to) { g.beginPath(); g.arc(x(span.at), Math.min(y(B.l[span.at]) + (span.at === ei ? 21 : 10), mh - 5), 3.5, 0, 7); g.fillStyle = css.bg; g.fill(); g.strokeStyle = '#66789a'; g.lineWidth = 1.8; g.stroke(); g.lineWidth = 1; }
@@ -784,7 +784,7 @@
   // ---------- 종목 찾기 ----------
   const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
-  const unfold = new Set(['픽', '이어지는 픽', '관심', '흐름', '흐름/오늘 돌파', '흐름/뚫기 직전']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위와 나머지 흐름은 접어 둔다
+  const unfold = new Set(['픽', '지난 픽', '관심', '흐름', '흐름/오늘 돌파', '흐름/뚫기 직전']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위와 나머지 흐름은 접어 둔다
   let picking = false;   // 비교할 종목을 고르는 중. 같은 찾기 화면을 쓴다
   const renderList = () => {
     if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
@@ -792,7 +792,7 @@
     const by = new Map(list.map((v) => [v[0], v]));
     const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
       const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
-      if (s && tier) c.textContent = tier === '이어지는 픽' && s.hold ? LV.holdMark(s.hold) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '이어지는 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
+      if (s && tier) c.textContent = tier === '지난 픽' && s.hold ? LV.holdMark(s.hold) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '지난 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
       if (picking) {
         const me = D && D.code === v[0], on = CMP.has(v[0]); if (me || on) c.textContent = me ? '지금 보는 종목' : '✓ 비교 중'; b.append(c); press(b, on); b.disabled = me && !on;
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
