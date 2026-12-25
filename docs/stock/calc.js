@@ -31,6 +31,35 @@
     const signal = ema(line, s);
     return {line, signal, hist: line.map((v, i) => (v == null || signal[i] == null ? null : v - signal[i]))};
   };
+  // MACD가 시그널을 넘은 봉. up: 위로 넘음
+  const crosses = (m) => {
+    const out = [];
+    for (let i = 1; i < m.hist.length; i++) {
+      const a = m.hist[i - 1], b = m.hist[i]; if (a == null) continue;
+      if (a <= 0 && b > 0) out.push({i, up: true}); else if (a >= 0 && b < 0) out.push({i, up: false});
+    }
+    return out;
+  };
+  /* SQZMOM: 볼린저밴드(n, 표준편차 1.5배)가 켈트너채널(n, 하루 변동폭 평균의 1.5배) 안에 들어가면 변동이 눌린 것(on).
+     막대 v는 종가가 최근 n봉의 가운데(최고·최저의 중간과 평균의 중간)에서 떨어진 거리를 n봉 직선으로 고른 끝값.
+     트레이딩뷰 원본은 두 배수가 모두 1.5로 계산된다. run: 같은 상태가 이어진 봉 수 */
+  const squeeze = (h, l, c, n = 20) => {
+    const N = c.length, mid = sma(c, n), on = new Array(N).fill(null), run = new Array(N).fill(0), v = new Array(N).fill(null), d = new Array(N).fill(null);
+    const tr = c.map((_, i) => (i ? Math.max(h[i], c[i - 1]) - Math.min(l[i], c[i - 1]) : 0));
+    for (let i = n - 1; i < N; i++) {
+      let hi = -Infinity, lo = Infinity, q = 0, r = 0;
+      for (let j = i - n + 1; j <= i; j++) { hi = Math.max(hi, h[j]); lo = Math.min(lo, l[j]); q += (c[j] - mid[i]) ** 2; r += tr[j]; }
+      d[i] = c[i] - ((hi + lo) / 2 + mid[i]) / 2;
+      if (i >= n) { on[i] = Math.sqrt(q / n) < r / n; run[i] = on[i] === on[i - 1] ? run[i - 1] + 1 : 1; }   // 배수가 같아 약분된다
+      if (i >= 2 * n - 2) {
+        let sy = 0, sxy = 0; for (let k = 0; k < n; k++) { const y = d[i - n + 1 + k]; sy += y; sxy += k * y; }
+        const mx = (n - 1) / 2, b = (sxy - mx * sy) / (n * (n * n - 1) / 12); v[i] = sy / n + b * (n - 1 - mx);
+      }
+    }
+    return {on, run, v};
+  };
+  // 지그재그 점마다 앞의 같은 쪽 점과 견준 이름. 고점: HH(높아짐)·LH(낮아짐), 저점: HL·LL, 같으면 EQ
+  const swings = (Z) => Z.map((q, k) => { const p = Z[k - 2]; return {...q, t: !p ? '' : q.p === p.p ? 'EQ' : (q.p > p.p ? 'H' : 'L') + (q.top ? 'H' : 'L')}; }).filter((q) => q.t);
   const drawdown = (h, c) => { let m = 0; return c.map((v, i) => { m = Math.max(m, h[i]); return (v / m - 1) * 100; }); };
   const atr = (h, l, c, n = 14) => {
     const out = [];
@@ -151,6 +180,6 @@
     while (got < sum * share && (l > 0 || h < bins - 1)) { if (h < bins - 1 && (l === 0 || v[h + 1] >= v[l - 1])) got += v[++h]; else got += v[--l]; }
     return {v, at, l, h, max: v[p], poc: at(p + 0.5), vah: at(h + 1), val: at(l)};
   };
-  const api = {sma, ema, rsi, macd, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, volRatio, times, amount, volWord, volPeaks, profile};
+  const api = {sma, ema, rsi, macd, crosses, squeeze, swings, drawdown, atr, zigzag, rangeFib, LEVELS, fvg, nearFvg, structure, orderBlocks, volRatio, times, amount, volWord, volPeaks, profile};
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);

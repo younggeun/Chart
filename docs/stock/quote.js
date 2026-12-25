@@ -38,8 +38,8 @@
   // 평일 8:55~15:45(한국 시각)
   const hours = (now) => { const d = new Date(now + 324e5), w = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes(); return w > 0 && w < 6 && m >= 535 && m <= 945; };
 
-  // got(code, q): 새 값, 끊기면 got(code, null)
-  const start = (got) => {
+  // got(code, q): 새 값, 끊기면 got(code, null). every: 장중에 묻는 간격
+  const start = (got, every = EVERY) => {
     let code = '', timer = 0, run = 0, fails = 0;
     const ask = async () => {
       clearTimeout(timer); const me = ++run, c = code;
@@ -51,13 +51,13 @@
         let q = await r.json(); if (me !== run) return;
         if (q.code !== c) throw new Error('다른 종목');
         if (evening(q)) { q = regular(q, await get(`code=${c}&min=now&from=${q.t}`)); if (me !== run) return; }
-        fails = 0; if (q.open) wait = EVERY;
+        fails = 0; if (q.open) wait = every;
         got(c, q);
       } catch (e) {
         if (me !== run) return;
         console.warn('현재가', e.message); wait = Math.min(REST, EVERY * 2 ** fails++); if (fails > 1) got(c, null);
       }
-      if (wait === EVERY || hours(Date.now()) || fails) timer = setTimeout(ask, wait);
+      if (wait === every || hours(Date.now()) || fails) timer = setTimeout(ask, wait);
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); run++; } else ask(); });
     return (c) => { if (c !== code) { code = c; fails = 0; ask(); } };
