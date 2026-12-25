@@ -143,10 +143,10 @@ const TESTS = [
     let l = await text('list'); ok('접힘', /흐름 6 오늘 돌파 1 RFHIC 지지 중 2 뚫었다 밀림 1 강한 종목 2 (?!SFA)/.test(l) && !l.includes('이어지는 추세'), l.slice(0, 200));
     await p.click('.fold:has-text("강한 종목")'); l = await text('list'); ok('펼침', /강한 종목 2 SFA반도체 미코/.test(l), l.slice(0, 200)); await p.click('.fold:has-text("흐름 6")'); l = await text('list'); ok('통째로 접힘', !l.includes('강한 종목'), l.slice(0, 200));
   }, {level: FLOW2}],
-  ['지난 픽', PHONE, HOME + '036540', async ({p, ok, text, sheet}) => {
-    ok('머리 줄', /^지난 픽 · 12\/16 픽/.test(await text('hold')), await text('hold')); await sheet(); ok('지표 창', /지난 픽/.test(await text('holdrow')), await text('holdrow')); await p.keyboard.press('Escape');
-    await p.click('#name'); const l = await text('list'); ok('목록', /지난 픽 1 SFA반도체/.test(l) && !(await p.content()).includes('이어지는 픽'), l.slice(0, 120));
-  }, {level: (() => { const j = JSON.parse(FLOW2); Object.assign(j.stocks['036540'], {tier: '지난 픽', hold: {state: '유지', pick_date: '2026-12-16', entry_date: '2026-12-17', days: 6, entry: 9350, stop: 8806, t2: 10438, ret: 0.5, r: 0.1}}); return JSON.stringify(j); })()}],
+  ['지난 픽', PHONE, HOME + '036540', async ({p, ok, text, tf, drawn, sheet}) => {   // 이름표만. 옛 파일에 남은 hold는 무시한다
+    ok('머리 줄', /^지난 픽/.test(await text('lv')), await text('lv')); await sheet('[data-set=lv]'); const t = await drawn(() => tf('d')), w = /진입|내 손절|2R|시가 매도|내일 매도|이어지는 픽/; ok('선도 이름표도 없음', t.length > 10 && !t.some((v) => w.test(v)), t.filter((v) => w.test(v)));
+    await p.click('#name'); const l = await text('list'); ok('목록', /지난 픽 1 SFA반도체/.test(l) && !/일째/.test(l), l.slice(0, 120)); ok('글자가 하나도 없음', !w.test(await p.evaluate(() => document.body.textContent)));
+  }, {level: (() => { const j = JSON.parse(FLOW2); Object.assign(j.stocks['036540'], {tier: '이어지는 픽', hold: {state: '내일 매도', pick_date: '2026-12-16', entry_date: '2026-12-17', days: 6, entry: 9350, stop: 8806, t2: 10438, ret: 0.5, r: 0.1}}); return JSON.stringify(j); })()}],
   ['모르는 상태와 등급', PHONE, HOME + '036540', async ({ok, text, tf, drawn}) => { ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10); ok('흐름 줄 없음', await text('flow') === null); }, {level: FLOW2.replace(/"강한 종목"/g, '"새 상태"').replace(/"다음 순위"/g, '"새 등급"')}],
   ['비교 고르기', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet, until}) => {
     await tf('d'); await p.click('#ind'); await p.click('#cmps button:has-text("비교 추가")');

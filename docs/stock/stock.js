@@ -5,14 +5,13 @@
   const LV = F ? null : window.Levels || null;   // 스크리너 레벨 가로선은 국내 주식만
   const CMP = F ? null : window.Compare || null;   // 다른 종목과 비교도 국내 주식만
   const C = window.Calc, MAS = [5, 10, 20, 50, 200], ZZ = {l: 9, m: 5.5, s: 3}, HOT = 1.5, FVG_LEN = 20;  // 거래량이 평소의 1.5배 이상이면 캔들을 강조, FVG는 생긴 곳부터 20봉 길이로만
-  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0, sw: 0, mx: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, hold: 1, r2: 0, trend: 1, flow: 1, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
+  const DEF = {tf: F ? 'h4' : 'w', ma: {5: 1, 10: 1, 20: 1, 50: 1, 200: 1}, on: {fib: 1, zz: 1, fvg: 0, bos: 0, ob: 0, vol: 1, vc: 1, vp: 0, sw: 0, mx: 0}, subs: ['rsi', 'macd'], zz: 'm', lv: {}, trend: 1, flow: 1, log: {i1: 0, i5: 0, i30: 0, h1: 0, h4: 0, d: 0, w: 1, m: 1}};
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const S = {...clone(DEF), ...load(KEY + '.set', {})};
   S.on = {...DEF.on, ...S.on};   // 새로 생긴 지표는 기본값으로
   const lvOn = () => ({...LV.defaults(S.tf), ...S.lv[S.tf]});   // 켜고 끈 것은 보는 봉마다 따로 둔다
-  const holdOf = (code) => ((levels && levels.stocks[code]) || {}).hold || null;   // 지난 픽
   const trendOf = (code) => ((levels && levels.stocks[code]) || {}).trend || null;   // 이어지는 추세
   const flowOf = (code) => ((levels && levels.stocks[code]) || {}).flow || null;   // 흐름
   let levels;   // 레벨 파일. 받는 중이면 undefined, 못 받았으면 null
@@ -153,8 +152,6 @@
     const isFav = fav.includes(D.code);
     $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
     if (LV && levels !== undefined) { const t = LV.title(levels, D.code, d.t); $('#lv span').textContent = t.main; $('#lv small').textContent = t.date;
-      const h = LV.holdHead(levels, D.code), q = holdOf(D.code); $('#hold').hidden = $('#holdrow').hidden = !h; $('[data-hold=r2]').hidden = !(q && q.t2);   // 지난 픽이 아니면 줄도 버튼도 없다
-      if (h) { $('#hold b').textContent = h.sell; $('#hold span').textContent = h.text; $('#hold small').textContent = h.date; }
       const fl = LV.flowHead(levels, D.code, d.t, flowOf(D.code) ? C.volRatio(d.v, d.t, 0).map(C.times) : []); $('#flow').hidden = $('#flowrow').hidden = !fl; $('#flow').textContent = fl || '';
       const w = LV.trendHead(levels, D.code), e = $('#trend'); e.hidden = $('#trendrow').hidden = !w;
       if (w) { e.textContent = w; e.style.fontSize = ''; const k = e.clientWidth / e.scrollWidth; if (k < 1) e.style.fontSize = Math.max(9, Math.floor(12 * k * 10) / 10) + 'px'; }   // 긴 줄은 글자를 줄여 한 줄에
@@ -226,9 +223,9 @@
   let PAD = 48, lines = [];  // 오른쪽 빈 칸: 피보나치 % 글자 자리. 레벨 라벨이 있으면 그만큼 넓힌다
   const LVFONT = '600 10.5px ';
   const levelLines = () => {
-    const s = levels && levels.stocks[I.code], h = holdOf(I.code);   // D는 종목을 바꾸는 동안 먼저 바뀐다
+    const s = levels && levels.stocks[I.code];   // D는 종목을 바꾸는 동안 먼저 바뀐다
     const fl = LV ? LV.flowLines(flowOf(I.code), S, I.code === D.code ? nowPx() : B.c[B.c.length - 1]) : [];
-    lines = LV ? [...LV.behind([...LV.combine(LV.pick([...LV.today(s ? s.lines : [], S.hold && h), ...I.h4], lvOn())).map((q) => ({...q, ...LV.style(q)})), ...LV.holdLines(h, S), ...LV.trendLines(trendOf(I.code), S)], fl), ...fl].map((q) => ({...q, t: `${q.label} ${comma(q.price)}${q.tail || ''}`})) : [];
+    lines = LV ? [...LV.behind([...LV.combine(LV.pick([...(s ? s.lines : []), ...I.h4], lvOn())).map((q) => ({...q, ...LV.style(q)})), ...LV.trendLines(trendOf(I.code), S)], fl), ...fl].map((q) => ({...q, t: `${q.label} ${comma(q.price)}${q.tail || ''}`})) : [];
     g.font = LVFONT + css.font; for (const q of lines) q.w = Math.ceil(g.measureText(q.t).width) + 10;
     PAD = Math.max(48, Math.min(L.pw * (fl.length ? 0.38 : 0.3), Math.max(0, ...lines.filter((q) => !q.bare && !q.year).map((q) => q.w)) + 8));
   };
@@ -395,10 +392,8 @@
     g.lineJoin = 'round';
     for (const n of maOn()) { g.strokeStyle = css['ma' + n]; g.lineWidth = n === 200 ? 2.2 : n === 50 ? 1.6 : 1.2; g.globalAlpha = n < 20 ? 0.85 : 1; path(I.ma[n], (v) => (v > 0 ? y(v) : mh)); }
     g.globalAlpha = 1;
-    // 지난 픽을 산 날: 봉 아래 작은 세모. 추세가 시작한 날은 빈 동그라미(매수 표시처럼 보이지 않게). 이평선에 가리지 않게 나중에 그린다
-    const eh = LV && S.hold ? holdOf(I.code) : null, ei = eh ? LV.entryAt(B.t, S.tf, eh) : -1;
-    if (ei >= from && ei <= to) { const px = x(ei), py = Math.min(y(B.l[ei]) + 5, mh - 9); g.beginPath(); g.moveTo(px, py); g.lineTo(px - 5, py + 8); g.lineTo(px + 5, py + 8); g.closePath(); g.fillStyle = '#7d7a72'; g.fill(); g.strokeStyle = css.bg; g.stroke(); }
-    if (span.at >= from && span.at <= to) { g.beginPath(); g.arc(x(span.at), Math.min(y(B.l[span.at]) + (span.at === ei ? 21 : 10), mh - 5), 3.5, 0, 7); g.fillStyle = css.bg; g.fill(); g.strokeStyle = '#66789a'; g.lineWidth = 1.8; g.stroke(); g.lineWidth = 1; }
+    // 추세가 시작한 날은 빈 동그라미(매수 표시처럼 보이지 않게). 이평선에 가리지 않게 나중에 그린다
+    if (span.at >= from && span.at <= to) { g.beginPath(); g.arc(x(span.at), Math.min(y(B.l[span.at]) + 10, mh - 5), 3.5, 0, 7); g.fillStyle = css.bg; g.fill(); g.strokeStyle = '#66789a'; g.lineWidth = 1.8; g.stroke(); g.lineWidth = 1; }
     // 지그재그
     if (S.on.zz && I.z.length > 1) {
       const Z = I.z, n = Z.length;
@@ -755,7 +750,7 @@
   $$('[data-hold]').forEach((b) => { b.onclick = () => { const k = b.dataset.hold; S[k] = S[k] ? 0 : 1; changed(); }; });   // 지표 묶음과 따로 둔다
   $('[data-log]').onclick = () => { S.log[S.tf] = S.log[S.tf] ? 0 : 1; changed(); };
   $$('[data-set]').forEach((b) => { b.onclick = () => { const q = b.dataset.set === 'mine' ? S.mine : SETS[b.dataset.set]; if (q) { Object.assign(S, clone(q)); changed(true); } }; });
-  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; S.hold = S.r2 = S.trend = S.flow = 0; if (CMP) CMP.off(); changed(); };
+  $('#none').onclick = () => { for (const n of MAS) S.ma[n] = 0; for (const k in S.on) S.on[k] = 0; for (const b of $$('[data-tf]')) S.lv[b.dataset.tf] = {P: 0, H4: 0, D: 0, W: 0, M: 0}; S.subs = []; S.trend = S.flow = 0; if (CMP) CMP.off(); changed(); };
   $('#keep').onclick = () => { S.mine = combo(); save(KEY + '.set', S); panel(); };
   $('#reset').onclick = () => { const tf = S.tf; Object.assign(S, clone(DEF), {tf}); changed(true); };
   const more = (on) => { $('#more').hidden = $('#reset').hidden = !on; $('#unfold').textContent = on ? '접기' : '더 보기'; $('#unfold').setAttribute('aria-expanded', on); $('#sheet').scrollTop = 0; };
@@ -792,7 +787,7 @@
     const by = new Map(list.map((v) => [v[0], v]));
     const item = (v, tier) => { const b = document.createElement('button'), n = document.createElement('span'), c = document.createElement('small'); b.className = 'it'; n.textContent = v[1]; if (F) F.tag(v[0], c); else c.textContent = `${v[3] ? 'ETF · ' : ''}${v[0]}`; b.append(n);
       const s = levels && levels.stocks[v[0]];   // 등급 묶음 안에서는 순위·셋업, 다른 곳에서는 등급 표시
-      if (s && tier) c.textContent = tier === '지난 픽' && s.hold ? LV.holdMark(s.hold) : tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = LV.badge(s); e.className = ['픽', '관심', '지난 픽'].includes(LV.badge(s)) ? 'tier hot' : 'tier'; b.append(e); }
+      if (s && tier) c.textContent = tier === '흐름' && s.flow ? LV.flowMark(s.flow) : LV.mark(s); else if (s && s.tier) { const e = document.createElement('em'); e.textContent = s.tier; e.className = ['픽', '관심', '지난 픽'].includes(s.tier) ? 'tier hot' : 'tier'; b.append(e); }
       if (picking) {
         const me = D && D.code === v[0], on = CMP.has(v[0]); if (me || on) c.textContent = me ? '지금 보는 종목' : '✓ 비교 중'; b.append(c); press(b, on); b.disabled = me && !on;
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
@@ -882,7 +877,7 @@
       if (fresh(p.code)) { p.els.forEach(drop1); p.els = kept.get(p.code).els; kept.delete(p.code); p.real = true; } else { forget(p.code); p.real = real(p); }
       if (!p.real) {
         copy(p); const v = list.find((q) => q[0] === p.code), h = p.els[0];
-        h.querySelector('#nm').textContent = v ? v[1] : p.code; h.querySelector('#code').textContent = F ? '' : p.code; h.querySelector('#now').textContent = ''; if (LV) h.querySelector('#hold').style.visibility = h.querySelector('#trend').style.visibility = 'hidden';
+        h.querySelector('#nm').textContent = v ? v[1] : p.code; h.querySelector('#code').textContent = F ? '' : p.code; h.querySelector('#now').textContent = ''; if (LV) h.querySelector('#trend').style.visibility = 'hidden';
         for (const q of ['#last', '#chg']) h.querySelector(q).textContent = h.querySelector(q).textContent.replace(/\d/g, '0');
       }
       for (const e of p.els) { e.classList.toggle('fake', !p.real); main.append(e); }
