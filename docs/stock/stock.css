@@ -39,6 +39,7 @@ header button,#bar button{touch-action:pan-y}
 #lv span{overflow:hidden;text-overflow:ellipsis}#lv span:empty{display:none}#lv span:not(:empty)+small::before{content:"· "}#lv small{flex:none;font-size:inherit}
 #hold{display:flex;gap:.4em;margin:0;font-size:12px;line-height:18px;color:var(--mut);white-space:nowrap}#hold[hidden]{display:none}
 #trend{margin:0;font-size:12px;line-height:18px;height:18px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#trend[hidden]{display:none}
+#flow{margin:0;font-size:12px;line-height:18px;font-weight:600;color:var(--fg)}#flow[hidden]{display:none}
 #hold span{flex:none;color:var(--fg)}#hold b{flex:none;padding:0 6px;border-radius:5px;background:#9a5f10;color:#fff}#hold b:empty{display:none}#hold small{overflow:hidden;text-overflow:ellipsis;font-size:inherit}
 .legend{padding:2px 14px 4px;font-size:11.5px;line-height:16px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .legend>div{height:16px;overflow:hidden;text-overflow:ellipsis}
@@ -108,7 +109,7 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
   .pc{display:inline-flex!important}
   header{display:grid;grid-template-columns:auto auto 1fr;gap:0 18px;align-items:center;padding:10px 16px 2px}
   #sum{margin:0}
-  #lv,#hold,#trend{grid-column:1/-1}
+  #lv,#flow,#hold,#trend{grid-column:1/-1}
   #fav{margin:0}
   #bar{order:-1;border-top:0;border-bottom:1px solid var(--line);padding:8px 16px}
   main>header{order:-2}
