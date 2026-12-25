@@ -144,7 +144,7 @@
   const FLOWC = {top: '#5a56d6', sup: '#1D7F5F'};
   const flowLines = (q, on, now) => (q && on.flow ? [
     {...(q.state === BROKE ? {label: '지지', tail: '', color: FLOWC.sup} : {label: '돌파선', tail: ` ${signed((q.top / now - 1) * 100)}%`, color: FLOWC.top}), price: q.top, fill: true, width: 2.4, dash: [8, 4], flow: true},
-    q.sup && {label: '지지', tail: q.src && ' · ' + q.src, price: q.sup, color: FLOWC.sup, fill: true, width: 0, dash: [], band: 0.015, flow: true},
+    q.sup && {label: '지지', tail: q.src && ' · ' + q.src, price: q.sup, color: FLOWC.sup, fill: true, width: 2.4, dash: [], band: 0.015, flow: true},
     q.year && {label: '1년 최고가', tail: ` ${signed((q.year / now - 1) * 100)}%`, price: q.year, color: '#8E8BD8', fill: false, width: 1.2, dash: [3, 5], flow: true, year: true},
   ].filter(Boolean) : []);
   // 흐름의 두 가격이 먼저 보이게 기존 지지·저항은 흐리게(faint), 1% 안에 겹치면 이름표도 숨긴다(bare). 1년 최고가와는 저항만 견준다

@@ -214,7 +214,7 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('지지가 없으면 돌파선만, 근거가 없으면 가격만', [names(AN, 358000).length, V.flowLines({...s[SH].flow, src: ''}, on, 78200)[1].tail], [1, '']);
   same('끄거나 flow가 없으면 없음', [V.flowLines(s[SH].flow, {}, 1), V.flowLines(null, on, 1)], [[], []]);
   const [top, sup] = V.flowLines(s[SH].flow, on, 78200), [brk] = V.flowLines(s[LG].flow, on, 1);
-  ok('돌파선은 점선, 지지는 위아래 1.5% 띠, 돌파한 날은 지지 색', top.dash.length === 2 && !top.band && sup.band === 0.015 && sup.width === 0 && brk.color === sup.color && brk.dash.length === 2);
+  ok('돌파선은 점선, 지지는 굵은 실선과 위아래 1.5% 띠, 돌파한 날은 지지 색', top.dash.length === 2 && !top.band && sup.band === 0.015 && sup.width === top.width && !sup.dash.length && brk.color === sup.color && brk.dash.length === 2);
   // 기존 선: 지지·저항만 흐리게, 1% 안이면 이름표 숨김
   const dim = V.behind([L('D', 'resistance', 91500, 'a'), L('D', 'support', 76131, 'b'), L('D', 'support', 76000, 'c'), L('D', 'pivot', 91500, 'd'), L('D', 'stop', 76900, 'e'), {label: '진입', price: 76900}], [top, sup]);
   same('기존 지지·저항만 흐리게', dim.map((x) => [!!x.faint, !!x.bare]), [[true, true], [true, true], [true, false], [false, false], [false, false], [false, false]]);
