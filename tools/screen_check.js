@@ -42,6 +42,10 @@ const run = async (name, dev, page, act, set = {}) => {
   if (!name.includes(only)) return;
   const fails = [], ctx = await browser.newContext(dev), p = await ctx.newPage(), st = {level: FLOW, quote: null, down: false, ...set}, cors = {'access-control-allow-origin': '*'};
   p.setDefaultTimeout(8000); p.on('pageerror', (e) => fails.push('오류 ' + e.message));
+  if (st.holdList) await p.route('**/stock/data/list.json', async (r) => {
+    st.listWaiting = true; await new Promise((resolve) => { st.releaseList = resolve; });
+    st.listWaiting = false; await r.fulfill({json: LIST});
+  });
   await p.route((u) => u.origin !== base, async (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.endsWith('/levels/latest.json')) return st.level === null ? r.abort() : r.fulfill({headers: cors, body: st.level});
@@ -55,10 +59,16 @@ const run = async (name, dev, page, act, set = {}) => {
     }
     return r.abort();
   });
-  await p.routeWebSocket(/^wss:/, () => {});
+  await p.routeWebSocket(/^wss:/, (ws) => {
+    if (st.live) { st.socket = ws; ws.onMessage((m) => { const q = JSON.parse(m); if (q.subscription && q.subscription.type === 'candle') st.candle = q.subscription; }); }
+  });
   await p.addInitScript(() => {   // 캔버스에 쓴 글자를 모아 둔다. 바탕을 새로 칠할 때마다 비워서 마지막 화면만 남긴다(옆 종목 미리보기도 같은 캔버스에 잠깐 그려진다)
-    const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.fillRect; window.__t = [];
-    P.fillRect = function (x, y, w, h) { if (this.canvas.id === 'cv' && !x && !y && w >= this.canvas.clientWidth && h >= this.canvas.clientHeight) window.__t = []; return c.call(this, x, y, w, h); };
+    const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.fillRect; window.__t = []; window.__fullPaints = 0; window.__calcCalls = {};
+    Object.defineProperty(window, 'Calc', {configurable: true, set(api) {
+      for (const [k, fn] of Object.entries(api)) if (typeof fn === 'function') api[k] = (...a) => { window.__calcCalls[k] = (window.__calcCalls[k] || 0) + 1; return fn(...a); };
+      Object.defineProperty(window, 'Calc', {value: api, configurable: true});
+    }});
+    P.fillRect = function (x, y, w, h) { if (this.canvas.id === 'cv' && !x && !y && w >= this.canvas.clientWidth && h >= this.canvas.clientHeight) { window.__t = []; window.__fullPaints++; } return c.call(this, x, y, w, h); };
     P.fillText = function (t, ...a) { if (this.canvas.id === 'cv') { window.__t.push(String(t)); if (window.__t.length > 3000) window.__t.splice(0, 1500); } return f.call(this, t, ...a); };
   });
   const o = {
@@ -75,6 +85,7 @@ const run = async (name, dev, page, act, set = {}) => {
   o.pan = async () => { const b = await p.locator('#cv').boundingBox(); await o.slide(b.x + 100, b.x + 300, b.y + b.height * 0.4); };   // 지난 봉 쪽으로 민다. 피보나치 손잡이를 잡지 않게 지표를 끄고 쓴다
   try { await p.goto(base + page); o.ok('열림', await o.until(() => /\d/.test(document.getElementById('last').textContent) && !document.getElementById('msg').textContent)); await p.waitForTimeout(400); await act(o); } catch (e) { fails.push('멈춤 ' + e.message.split('\n')[0]); }
   if (fails.length && process.env.SHOT) await p.screenshot({path: path.join(process.env.SHOT, name.replace(/\W+/g, (s) => (/[가-힣]/.test(s) ? s.replace(/\s/g, '_') : '_')) + '.png')}).catch(() => {});
+  if (st.releaseList) st.releaseList();
   await ctx.close(); if (fails.length) bad++;
   console.log(fails.length ? '실패' : '통과', name, fails.join(' / '));
 };
@@ -83,6 +94,39 @@ const HOME = '/stock/#', FUT = '/stock/futures.html#';
 // 네이버 5분봉 모양
 const MINUTES = days(6).flatMap((d) => Array.from({length: 77}, (_, i) => { const m = 540 + i * 5, c = 320000 + 2000 * Math.round(3 * Math.sin(i / 9)); return {localDateTime: `${d}${String(m / 60 | 0).padStart(2, '0')}${String(m % 60).padStart(2, '0')}00`, openPrice: c, highPrice: c + 500, lowPrice: c - 500, currentPrice: c, accumulatedTradingVolume: 1000}; }));
 const TESTS = [
+  ['목록을 기다리지 않는 첫 차트', PC, HOME + '437730', async ({p, st, ok, text, until}) => {
+    ok('목록 받기 전 차트 표시', st.listWaiting && await text('last') === '78,200');
+    st.releaseList(); await p.click('#name');
+    ok('목록도 나중에 표시', await until(() => document.querySelectorAll('#list .it').length > 0));
+  }, {holdList: true}],
+  ['십자선 캐시와 지표 지연 계산', PC, HOME + '437730', async ({p, ok, tf, sheet, pixels}) => {
+    const settle = () => p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await p.waitForFunction(() => document.getElementById('flow').textContent.includes('지지 중'));
+    await tf('d'); await p.mouse.move(0, 0); await settle();
+    const calc = await p.evaluate(() => window.__calcCalls);
+    ok('꺼진 지표는 계산 안 함', !calc.squeeze && !calc.fvg && !calc.orderBlocks && !calc.drawdown, calc);
+    const r = await p.locator('#cv').boundingBox(), before = await pixels(), n = await p.evaluate(() => window.__fullPaints);
+    await p.mouse.move(r.x + 300, r.y + 150); await settle();
+    const legend = await p.locator('#ohlc').innerText();
+    await p.evaluate(() => { window.__legendChanges = 0; const observer = new MutationObserver((m) => { window.__legendChanges += m.length; }); observer.observe(document.getElementById('ohlc'), {subtree: true, childList: true, characterData: true, attributes: true}); });
+    await p.mouse.move(r.x + 300, r.y + 200); await settle();
+    ok('같은 봉에서는 범례 DOM 유지', await p.evaluate(() => window.__legendChanges === 0));
+    await p.mouse.move(r.x + 340, r.y + 210); await settle();
+    ok('다른 봉의 숫자는 갱신', legend !== await p.locator('#ohlc').innerText());
+    await p.mouse.move(0, 0); await settle();
+    const after = await p.evaluate(() => window.__fullPaints);
+    ok('십자선은 본문 재렌더링 없음', n === after, [n, after]);
+    ok('십자선을 지우면 원래 그림', before === await pixels());
+    await sheet('[data-sub=sq]');
+    ok('켜면 계산', await p.evaluate(() => window.__calcCalls.squeeze === 1));
+    await sheet('[data-sub=sq]'); await sheet('[data-sub=sq]');
+    ok('같은 데이터면 재사용', await p.evaluate(() => window.__calcCalls.squeeze === 1));
+    const n2 = await p.evaluate(() => window.__fullPaints); await p.click('#zin'); await p.waitForTimeout(100);
+    ok('확대하면 본문 갱신', await p.evaluate((x) => window.__fullPaints > x, n2));
+    await p.mouse.move(r.x + 300, r.y + 200); await p.waitForTimeout(100);
+    const n3 = await p.evaluate(() => window.__fullPaints); await p.click('#theme'); await p.waitForTimeout(150);
+    ok('테마도 본문 갱신', await p.evaluate((x) => window.__fullPaints > x, n3));
+  }],
   ['국내 봉 바꾸기', PHONE, HOME + '437730', async ({ok, text, tf, drawn}) => {
     ok('이름과 가격', await text('nm') === '삼현' && await text('last') === '78,200', await text('last'));
     for (const k of ['d', 'w', 'm', 'h4', 'h1']) { const t = await drawn(() => tf(k)); ok(k + ' 그림', t.length > 10 && t.some((v) => v.startsWith('거래량 ')), t.slice(0, 5)); }
@@ -187,6 +231,25 @@ const TESTS = [
     const t = await drawn(() => p.click('[data-tf=d]')), v = t.filter((x) => /^[\d,]+\.\d+$/.test(x)).map((x) => +x.replace(/,/g, '')); ok('100달러대 눈금만', v.length > 2 && v.every((x) => x > 40 && x < 400), v);
   }],
   ['선물 봉과 거래량', PC, FUT + 'BTC', async ({ok, tf, drawn, p}) => { for (const k of await p.$$eval('[data-tf]', (a) => a.map((e) => e.dataset.tf))) { await tf(k); await p.waitForTimeout(400); const t = await drawn(() => tf(k === 'h4' ? 'd' : 'h4')); ok(k, t.some((v) => /거래량 .*지금까지/.test(v)), t.slice(-4)); } }],
+  ['선물 실시간 묶음 갱신', PC, FUT + 'BTC', async ({p, st, ok, tf, sheet}) => {
+    await tf('h4'); await sheet('#none'); await p.waitForTimeout(500);
+    const r = await p.locator('#cv').boundingBox(), x = r.x + 300, y = r.y + 150;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 160, y, {steps: 8}); await p.mouse.up();
+    await p.mouse.move(x, y); await p.waitForTimeout(200);
+    const before = await p.locator('#ohlc span').first().innerText(), calls = await p.evaluate(() => JSON.stringify(window.__calcCalls));
+    st.socket.send(JSON.stringify({channel: 'activeAssetCtx', data: {coin: 'BTC', ctx: {midPx: '98001', prevDayPx: '97000', dayNtlVlm: '1'}}}));
+    await p.waitForTimeout(500);
+    ok('호가만 바뀌면 지표 유지', calls === await p.evaluate(() => JSON.stringify(window.__calcCalls)));
+    const end = Math.floor(Date.now() / STEP['4h']) * STEP['4h'], bar = candles('BTC', '4h', end, end)[0];
+    const paints = await p.evaluate(() => window.__fullPaints);
+    for (let i = 0; i < 10; i++) st.socket.send(JSON.stringify({channel: 'candle', data: {...bar, s: 'BTC', c: String(+bar.c + i)}}));
+    await p.waitForTimeout(550);
+    ok('체결 후 그림 갱신', calls !== await p.evaluate(() => JSON.stringify(window.__calcCalls)));
+    ok('체결 열 번에 본문은 한 번 갱신', await p.evaluate((n) => window.__fullPaints === n + 1, paints));
+    st.socket.send(JSON.stringify({channel: 'candle', data: {...bar, t: end + STEP['4h'], s: 'BTC'}}));
+    await p.waitForTimeout(550); await p.mouse.move(x, y + 1); await p.waitForTimeout(100);
+    ok('새 봉이 와도 과거 구간 유지', before === await p.locator('#ohlc span').first().innerText());
+  }, {live: true}],
 ];
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + server.address().port;

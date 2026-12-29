@@ -11,7 +11,7 @@
 - `docs/stock/data/` 종목별 봉 데이터. 커밋하지 않고 Actions 캐시에 둠. `python -m tools.stock_data`로 받고 (11분쯤, `--index`를 붙이면 코스피200·코스닥150만), `python -m tools.check_stock`과 `node tools/calc_check.js`로 검사
 - `tools/screen_check.js` 화면 검사 (브라우저로 국내·선물 페이지를 눌러 봄, 시세는 지어낸 것, playwright 필요), `tools/volume_check.js` 거래량 배수 글자 검사, `tools/compare_check.js` 종목 비교 계산 검사, `tools/marks_check.js` SQZMOM·HH/HL·MACD 교차 계산 검사
 - `.github/workflows/check.yml` 위 검사를 브랜치에 올릴 때와 배포 전에 자동으로 돌림. 실패하면 배포하지 않음
-- `.github/workflows/data.yml` 평일 국장 마감 뒤(예약이 빠질 때를 대비해 세 번 걸고 한 번만 받음)와 미장 마감 뒤에 시세 갱신 후 GitHub Pages 배포. `docs/`를 고쳐 main에 올려도 배포. 어느 쪽이든 `check.yml`을 통과해야 함
+- `.github/workflows/data.yml` 평일 국장 마감 뒤(세 번 걸고 한 번만 받음)와 미장 마감 뒤에 시세 갱신 후 GitHub Pages 배포. 제시간 실행은 screener-claude의 Cloudflare Worker가 부르고 GitHub 예약은 늦게 오는 예비. `docs/`를 고쳐 main에 올려도 배포. 어느 쪽이든 `check.yml`을 통과해야 함
 
 이어서 작업할 때는 `HANDOFF.md`부터. 지금 상태, 남은 확인, 조심할 것이 있음
 
