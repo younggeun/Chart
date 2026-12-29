@@ -73,12 +73,23 @@
   };
   const compute = () => {
     const {h, l, c} = B;
-    I = {ma: {}, rsi: C.rsi(c), macd: C.macd(c), sq: C.squeeze(h, l, c), dd: C.drawdown(h, c), z: C.zigzag(h, l, c, ZZ[S.zz]), fvg: C.nearFvg(C.fvg(h, l, c), c[c.length - 1], 2)};   // 구간은 현재가 위아래로 가까운 것만: FVG 둘씩, 오더블록 하나씩
-    I.vr = C.volRatio(B.v, B.t, F ? 0 : mins(S.tf) ? 10000 : intra(S.tf) ? 100 : 0);   // 같은 시각끼리 비교
-    I.zs = C.zigzag(h, l, c, ZZ.s); I.ev = C.structure(c, I.zs);   // 구조는 파동 크기 설정과 상관없이 작은 파동으로 본다
-    I.ob = C.nearFvg(C.orderBlocks(B.o, h, l, c, I.ev), c[c.length - 1], 1);
-    for (const n of MAS) I.ma[n] = C.sma(c, n);
-    I.code = D.code; I.h4 = LV ? LV.h4(D.h4) : [];
+    // 처음 쓰는 지표만 계산하고 이번 데이터가 유지되는 동안 결과를 재사용한다.
+    // 미리보기는 I를 잠시 바꾸므로 getter는 전역 I 대신 자기 객체를 참조한다.
+    const b = B, d = D, tf = S.tf, zz = S.zz, v = {ma: {}, code: d.code};
+    const lazy = (obj, k, fn) => Object.defineProperty(obj, k, {configurable: true, get() {
+      const value = fn(); Object.defineProperty(obj, k, {value, configurable: true, writable: true}); return value;
+    }});
+    lazy(v, 'rsi', () => C.rsi(c)); lazy(v, 'macd', () => C.macd(c));
+    lazy(v, 'sq', () => C.squeeze(h, l, c)); lazy(v, 'dd', () => C.drawdown(h, c));
+    lazy(v, 'z', () => C.zigzag(h, l, c, ZZ[zz])); lazy(v, 'zs', () => zz === 's' ? v.z : C.zigzag(h, l, c, ZZ.s));
+    lazy(v, 'ev', () => C.structure(c, v.zs));
+    lazy(v, 'fvg', () => C.nearFvg(C.fvg(h, l, c), c[c.length - 1], 2));
+    lazy(v, 'ob', () => C.nearFvg(C.orderBlocks(b.o, h, l, c, v.ev), c[c.length - 1], 1));
+    lazy(v, 'vr', () => C.volRatio(b.v, b.t, F ? 0 : mins(tf) ? 10000 : intra(tf) ? 100 : 0));
+    lazy(v, 'h4', () => LV ? LV.h4(d.h4) : []);
+    lazy(v, 'crosses', () => C.crosses(v.macd)); lazy(v, 'swings', () => C.swings(v.zs).reverse());
+    for (const n of MAS) lazy(v.ma, n, () => C.sma(c, n));
+    I = v;
     setFib();
   };
   // 손으로 옮기지 않았으면 화면에 보이는 구간의 최고·최저에 맞춘다
@@ -135,8 +146,14 @@
 
   // 장중에 봉이 바뀌었을 때: 지난 구간을 보는 중이면 화면이 밀리지 않게 늘어난 만큼 옮긴다
   const reload = () => {
-    const n = B.t.length; B = D[S.tf];
-    if (B.t.length > n && view.off > 0.5) view.off += B.t.length - n;
+    if (F) F.flush(D, S.tf);
+    B = D[S.tf];
+    const end = B.t[B.t.length - 1];
+    if (end !== view.end && view.off > 0.5) {
+      const i = B.t.lastIndexOf(view.end);
+      if (i >= 0) view.off += B.t.length - 1 - i;
+    }
+    view.end = end;
     compute(); draw();
   };
 
@@ -179,15 +196,22 @@
     add('최고가 대비 '); add(pct((p / top - 1) * 100), 1);
     $('#cv').setAttribute('aria-label', `${D.name} 캔들 차트. ${box.textContent}`);
   };
+  let legendState = null;
   const legend = () => {
     const i = cross ? cross.i : B.c.length - 1, prev = i ? B.c[i - 1] : B.o[i], ch = (B.c[i] / prev - 1) * 100;
-    const o = $('#ohlc'), m = $('#mas'); o.replaceChildren(); m.replaceChildren();
-    const put = (box, t, col) => { const e = document.createElement('span'); e.textContent = t; if (col) e.style.color = col; box.append(e); };
+    const key = [i, W, H, maOn().join(','), css.fg, css.font].join('|');
+    if (legendState && legendState.i === I && legendState.key === key) return;
+    legendState = {i: I, key};
+    const o = $('#ohlc'), m = $('#mas'), used = new Map([[o, 0], [m, 0]]);
+    const put = (box, t, col = '') => { const k = used.get(box), e = box.children[k] || box.appendChild(document.createElement('span')); if (e.textContent !== t) e.textContent = t; e.style.color = col; used.set(box, k + 1); };
     put(o, mins(S.tf) ? day(B.t[i]).slice(5) : day(B.t[i]), css.fg); put(o, '시 ' + comma(B.o[i])); put(o, '고 ' + comma(B.h[i])); put(o, '저 ' + comma(B.l[i])); put(o, '종 ' + comma(B.c[i]), css.fg);
     put(o, pct(ch), ch > 0 ? css.up : ch < 0 ? css.dn : '');
     for (const n of maOn()) if (I.ma[n][i] != null) put(m, `${n} ${comma(rnd(I.ma[n][i]))}`, css['ma' + n]);
     // 백만 원대 주가도 한 줄에 들어가게 글자를 줄임
-    for (const e of [o, m]) { e.style.fontSize = ''; const k = e.clientWidth / e.scrollWidth; if (k < 1) e.style.fontSize = Math.max(9, Math.floor(11.5 * k * 10) / 10) + 'px'; }
+    for (const e of [o, m]) { while (e.children.length > used.get(e)) e.lastChild.remove(); e.style.fontSize = ''; }
+    // DOM 갱신을 모두 끝내고 폭을 읽는다.
+    const ratios = [o, m].map((e) => e.clientWidth / e.scrollWidth);
+    [o, m].forEach((e, i) => { if (ratios[i] < 1) e.style.fontSize = Math.max(9, Math.floor(11.5 * ratios[i] * 10) / 10) + 'px'; });
   };
   const maOn = () => MAS.filter((n) => S.ma[n] && (n !== 5 || S.tf === 'd'));
 
@@ -230,7 +254,7 @@
     PAD = Math.max(48, Math.min(L.pw * (fl.length ? 0.38 : 0.3), Math.max(0, ...lines.filter((q) => !q.bare && !q.year).map((q) => q.w)) + 8));
   };
   const minBw = () => Math.min(2, (L.pw - PAD) / B.c.length);
-  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0, ys: 1, yo: 0}; view.home = view.bw; fitFib(); draw(); };
+  const home = () => { layout(); const n = B.c.length, bw = Math.min(9, Math.max(3.1, L.pw / 150)); view = {bw: Math.max(bw, Math.min(9, (L.pw - PAD) / n)), off: 0, ys: 1, yo: 0, end: B.t[n - 1]}; view.home = view.bw; fitFib(); draw(); };
   const x = (i) => L.pw - PAD - (B.c.length - 1 - i - view.off) * view.bw - view.bw / 2;
   const iRaw = (px) => (px - L.pw + PAD + view.bw / 2) / view.bw + B.c.length - 1 - view.off;
   const iAt = (px) => Math.max(0, Math.min(B.c.length - 1, Math.round(iRaw(px))));
@@ -244,11 +268,16 @@
   // ---------- 그리기 ----------
   // 1시간·4시간봉은 오늘 치를 못 받았어도 현재가 선은 옮긴다
   const lastPx = () => (now && intra(S.tf) ? D.d.c[D.d.c.length - 1] : B.c[B.c.length - 1]);
-  let queued = false;
-  const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) paint(); }); } };
+  let queued = false, dirty = true, details = null;
+  const backdrop = document.createElement('canvas'), bg = backdrop.getContext('2d');
+  const draw = (overlay = false) => { dirty ||= !overlay; if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; if (B && view) { const full = dirty; dirty = false; paint(full); } }); } };
   let Y = null;
   const fcol = (r) => css['f' + String(r).replace('0.', '')];
-  const paint = () => {
+  const paint = (full = true) => {
+    if (!full && details && backdrop.width === cv.width && backdrop.height === cv.height) {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(backdrop, 0, 0);
+      g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); details(); return;
+    }
     layout();
     if (fitFib()) summary();
     const {pw, mh, sh} = L, N = B.c.length, log = !!S.log[S.tf];
@@ -412,7 +441,7 @@
     // FVG·오더블록 테두리와 이름
     const word = (t, px, py, col) => { const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(px - w - 3, py - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = col; g.fillText(t, px, py + 0.5); };
     // MACD가 시그널을 넘은 봉: 위로는 봉 아래 ▲, 아래로는 봉 위 ▼. 사고팔라는 표시가 아니라 교차한 자리다. 안 끝난 봉은 바뀔 수 있어 흐리게
-    if (S.on.mx) for (const q of C.crosses(I.macd)) {
+    if (S.on.mx) for (const q of I.crosses) {
       if (q.i < from || q.i > to) continue;
       const s = q.up ? 1 : -1, px = x(q.i), py = y(q.up ? B.l[q.i] : B.h[q.i]) + s * 4, z = Math.max(3.5, Math.min(5, view.bw * 0.7)); if (py < 0 || py > mh) continue;
       g.beginPath(); g.moveTo(px, py); g.lineTo(px - z, py + s * z * 1.7); g.lineTo(px + z, py + s * z * 1.7); g.closePath();
@@ -420,7 +449,7 @@
       taken.push({x0: px - z - 1, x1: px + z + 1, y0: Math.min(py, py + s * z * 1.7), y1: Math.max(py, py + s * z * 1.7)});
     }
     // 고점·저점 이름. BOS·CHoCH와 같은 작은 파동으로 본다. 마지막 점은 아직 확정 전이라 물음표를 붙인다
-    if (S.on.sw) for (const q of C.swings(I.zs).reverse()) {
+    if (S.on.sw) for (const q of I.swings) {
       if (q.i < from || q.i > to) continue;
       const t = q.t + (q.ok ? '' : '?'), w = g.measureText(t).width, px = Math.max(w / 2 + 3, Math.min(pw - w / 2 - 3, x(q.i))), s = q.top ? -1 : 1;
       const yy = [13, 24, 35].map((v) => y(q.p) + s * v).find((v) => v > 7 && v < mh - 7 && !taken.some((m) => px - w / 2 - 3 < m.x1 && px + w / 2 + 3 > m.x0 && v - 6 < m.y1 && v + 6 > m.y0));
@@ -485,100 +514,111 @@
     });
     g.globalAlpha = 1;
     if (wall) { const t = '↑ ' + wall.t; g.font = LVFONT + css.font; g.textAlign = 'left'; const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(4, 6, w + 8, 15); g.globalAlpha = 1; g.fillStyle = wall.color; g.fillText(t, 8, 14); }
-    // 거래량: 짚은 봉(없으면 마지막 봉)이 평소의 몇 배인지, 3배 넘은 봉에는 막대 위에 숫자. 글자 줄은 가장 높은 막대의 숫자보다 위에 둔다
-    if (S.on.vol && volTop > 0) {
-      if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
-      const i = cross ? cross.i : N - 1, t = C.volWord(B.v[i], I.vr[i], i === N - 1 && partial()), free = (r) => !taken.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
-      g.font = '11px ' + css.font; g.textAlign = 'left';
-      const base = mh - mh * 0.12 - 19, short = t.replace(/ \S+ · /, ' '), fit = (t) => {   // 자리가 없으면 한 줄씩 위로, 그래도 없으면 짧게
-        const w = g.measureText(t).width, spots = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).sort((m, n) => m - n)].filter((v) => v >= 7 && v + w < pw - 4);
-        const p = [0, 13, 26, 39].flatMap((d) => spots.map((v) => [v, base - d])).find(([v, h]) => free({x0: v - 3, x1: v + w + 3, y0: h - 6, y1: h + 6})); return p && [t, w, ...p];
-      };
-      const [say, w, at, yy] = fit(t) || fit(short) || [t, g.measureText(t).width, 7, base];
-      g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(say, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
-      g.font = '600 10px ' + css.font; g.textAlign = 'center';
-      for (const k of C.volPeaks(I.vr, from, to)) {
-        const s = C.times(I.vr[k]), hw = g.measureText(s).width / 2, px = Math.max(hw + 2, x(k)), r = {x0: px - hw - 2, x1: px + hw + 2, y0: 0, y1: 0}; r.y1 = mh - B.v[k] / volTop * mh * 0.12 - 1; r.y0 = r.y1 - 11;
-        if (r.x1 > pw || !free(r)) continue;
-        taken.push(r); g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(r.x0, r.y0, r.x1 - r.x0, 11); g.globalAlpha = 1; g.fillStyle = B.c[k] >= B.o[k] ? css.up : css.dn; g.fillText(s, px, r.y0 + 6);
+    // 캔들·선·라벨까지 보관한다. 십자선은 아래의 변하는 부분만 다시 그린다.
+    if (backdrop.width !== cv.width || backdrop.height !== cv.height) { backdrop.width = cv.width; backdrop.height = cv.height; }
+    bg.clearRect(0, 0, backdrop.width, backdrop.height); bg.drawImage(cv, 0, 0);
+    const fixedTaken = taken.slice(), volPeaks = S.on.vol ? C.volPeaks(I.vr, from, to) : [];
+    details = () => {
+      const taken = fixedTaken.slice();
+      g.font = '11px ' + css.font; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineWidth = 1; g.globalAlpha = 1;
+      clip(0, mh);
+      // 거래량: 짚은 봉(없으면 마지막 봉)이 평소의 몇 배인지, 3배 넘은 봉에는 막대 위에 숫자. 글자 줄은 가장 높은 막대의 숫자보다 위에 둔다
+      if (S.on.vol && volTop > 0) {
+        if (fb) for (const q of [fb.a, fb.b]) { const hx = x(q.i), hy = y(q.p); taken.push({x0: hx - 8, x1: hx + 8, y0: hy - 8, y1: hy + 8}); }   // 피보나치 손잡이를 가리지 않게
+        const i = cross ? cross.i : N - 1, t = C.volWord(B.v[i], I.vr[i], i === N - 1 && partial()), free = (r) => !taken.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+        g.font = '11px ' + css.font; g.textAlign = 'left';
+        const base = mh - mh * 0.12 - 19, short = t.replace(/ \S+ · /, ' '), fit = (t) => {   // 자리가 없으면 한 줄씩 위로, 그래도 없으면 짧게
+          const w = g.measureText(t).width, spots = [7, fibw + 6, ...taken.map((q) => q.x1 + 5).sort((m, n) => m - n)].filter((v) => v >= 7 && v + w < pw - 4);
+          const p = [0, 13, 26, 39].flatMap((d) => spots.map((v) => [v, base - d])).find(([v, h]) => free({x0: v - 3, x1: v + w + 3, y0: h - 6, y1: h + 6})); return p && [t, w, ...p];
+        };
+        const [say, w, at, yy] = fit(t) || fit(short) || [t, g.measureText(t).width, 7, base];
+        g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(at - 3, yy - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = css.mut; g.fillText(say, at, yy + 0.5); taken.push({x0: at - 3, x1: at + w + 3, y0: yy - 6, y1: yy + 6});
+        g.font = '600 10px ' + css.font; g.textAlign = 'center';
+        for (const k of volPeaks) {
+          const s = C.times(I.vr[k]), hw = g.measureText(s).width / 2, px = Math.max(hw + 2, x(k)), r = {x0: px - hw - 2, x1: px + hw + 2, y0: 0, y1: 0}; r.y1 = mh - B.v[k] / volTop * mh * 0.12 - 1; r.y0 = r.y1 - 11;
+          if (r.x1 > pw || !free(r)) continue;
+          taken.push(r); g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(r.x0, r.y0, r.x1 - r.x0, 11); g.globalAlpha = 1; g.fillStyle = B.c[k] >= B.o[k] ? css.up : css.dn; g.fillText(s, px, r.y0 + 6);
+        }
+        g.textAlign = 'left';
       }
-      g.textAlign = 'left';
-    }
-    g.font = '11px ' + css.font;
-    g.restore();
-
-    // 오른쪽 가격: 현재가 > 이평선·매물대 > FVG > 눈금 순으로 자리 차지
-    const ly = y(last), lab = [];
-    const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
-    g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
-    const dn = D.d.c.length, upDay = now && intra(S.tf) ? dn < 2 || last >= D.d.c[dn - 2] : N < 2 || last >= B.c[N - 2];
-    if (ly > 0 && ly < mh) {
-      g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
-      g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
-    }
-    // 이평선과 POC·VAH·VAL 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
-    const ml = [...maOn().map((n) => ({col: css['ma' + n], v: I.ma[n][N - 1]})), ...vps.map((q) => ({col: css.vp, v: q.v}))].filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
-    const seen = lab.length > 0, hiSide = seen ? ml.filter((q) => q.y0 <= ly).reverse() : [], loSide = seen ? ml.filter((q) => q.y0 > ly) : ml;
-    let edge = ly - 16; for (const q of hiSide) { q.y = Math.min(q.y, edge); edge = q.y - 13; }
-    edge = seen ? ly + 16 : 8; for (const q of loSide) { q.y = Math.max(q.y, edge); edge = q.y + 13; }
-    for (const q of ml) {
-      if (q.y < 6 || q.y > mh - 5) continue;
-      lab.push(q.y); g.strokeStyle = g.fillStyle = q.col; g.lineWidth = 1.5; line(pw + 1, q.y0, pw + 5, q.y);
-      g.font = '600 11px ' + css.font; g.fillText(comma(rnd(q.v)), pw + 6, q.y);
-    }
-    g.lineWidth = 1;
-    for (const q of tags.sort((p, r) => r.w - p.w)) if (free(q.y)) { lab.push(q.y); g.fillStyle = q.col; g.font = (q.w === 3 ? '600 ' : '') + '11px ' + css.font; g.fillText(q.t, pw + 6, q.y); }
-    g.font = '11px ' + css.font; g.fillStyle = css.mut; g.globalAlpha = 0.65;
-    for (const v of ticks) { const yy = y(v); if (free(yy) && g.measureText(comma(v)).width < L.axis - 5) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
-    g.globalAlpha = 1;
-
-    // 아래 칸
-    const ci = cross ? cross.i : N - 1;
-    if (L.ch) CMP.paint({g, css, x, B, I, D, tf: S.tf, log, from: Math.min(N - 1, Math.max(0, Math.ceil(iRaw(0)))), to: Math.max(0, Math.min(N - 1, Math.floor(iRaw(pw)))), cross, y0: mh, h: L.ch, W, pw, name: nameOf, short: cmpDay});
-    panes().forEach((k, s) => {
-      const y0 = mh + L.ch + s * sh, t0 = y0 + 18, b0 = y0 + sh - 5;
-      g.strokeStyle = css.line; g.lineWidth = 1; line(0, y0 + 0.5, W, y0 + 0.5);
-      let mn, mx, marks = [], name;
-      if (k === 'rsi') { mn = 10; mx = 90; marks = [30, 50, 70]; name = `RSI 14   ${I.rsi[ci] == null ? '—' : I.rsi[ci].toFixed(1)}`; }
-      else if (k === 'dd') { mx = 0; mn = -5; for (let i = from; i <= to; i++) mn = Math.min(mn, I.dd[i]); marks = [0, Math.round(mn / 2 / 5) * 5, Math.round(mn / 5) * 5]; name = `고점 대비   ${pct(I.dd[ci])}`; }
-      else if (k === 'sq') { mx = 1e-9; for (let i = from; i <= to; i++) if (I.sq.v[i] != null) mx = Math.max(mx, Math.abs(I.sq.v[i])); mn = -mx; marks = [0]; const v = I.sq.v[ci]; name = `SQZMOM 20·1.5   ${v == null ? '—' : comma(rnd(v))}` + (I.sq.on[ci] == null ? '' : `   ${I.sq.on[ci] ? '눌림' : '풀림'} ${I.sq.run[ci]}봉째`); }
-      else { mx = 1e-9; for (let i = from; i <= to; i++) for (const a of [I.macd.line, I.macd.signal, I.macd.hist]) if (a[i] != null) mx = Math.max(mx, Math.abs(a[i])); mn = -mx; marks = [0]; const v = I.macd.line[ci], q = I.macd.signal[ci]; name = `MACD 12·26·9   ${v == null ? '—' : comma(rnd(v))}   시그널 ${q == null ? '—' : comma(rnd(q))}`; }
-      const yy = (v) => b0 - (v - mn) / (mx - mn) * (b0 - t0);
-      if (k === 'rsi') { g.fillStyle = css.grid; g.fillRect(0, yy(70), pw, yy(30) - yy(70)); }
-      g.strokeStyle = css.line; g.fillStyle = css.mut; g.textAlign = 'left';
-      let py = -99;
-      for (const v of [...new Set(marks)]) { g.setLineDash([2, 3]); line(0, Math.round(yy(v)) + 0.5, pw, Math.round(yy(v)) + 0.5); g.setLineDash([]); if (Math.abs(yy(v) - py) > 12) { g.fillText(k === 'dd' ? v + '%' : String(v), pw + 6, yy(v)); py = yy(v); } }
-      clip(y0, sh);
-      if (k === 'rsi') { g.strokeStyle = css.ma50; g.lineWidth = 1.5; path(I.rsi, yy); }
-      if (k === 'dd') { g.beginPath(); g.moveTo(x(from), yy(0)); for (let i = from; i <= to; i++) g.lineTo(x(i), yy(I.dd[i])); g.lineTo(x(to), yy(0)); g.fillStyle = css.dn; g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1; g.strokeStyle = css.dn; g.lineWidth = 1.3; path(I.dd, yy); }
-      if (k === 'macd') {
-        g.globalAlpha = 0.5;
-        for (let i = from; i <= to; i++) { const v = I.macd.hist[i]; if (v == null) continue; g.fillStyle = v >= 0 ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.abs(yy(v) - yy(0))); }
-        g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = css.fg; path(I.macd.line, yy); g.strokeStyle = css.sig; path(I.macd.signal, yy);
-      }
-      if (k === 'sq') {   // 막대: 커지는 중이면 진하게, 줄어드는 중이면 흐리게. 0선의 점: 눌림은 진한 점, 풀림은 빈 점
-        for (let i = from; i <= to; i++) { const v = I.sq.v[i]; if (v == null) continue; g.fillStyle = v > 0 ? css.up : css.dn; g.globalAlpha = Math.abs(v) >= Math.abs(I.sq.v[i - 1] ?? 0) ? 0.85 : 0.35; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.max(1, Math.abs(yy(v) - yy(0)))); }
-        g.globalAlpha = 1; const r = Math.max(1, Math.min(2.6, view.bw * 0.36));
-        for (let i = from; i <= to; i++) { if (I.sq.on[i] == null) continue; g.beginPath(); g.arc(x(i), yy(0), r, 0, 7); g.fillStyle = I.sq.on[i] ? css.fg : css.bg; g.fill(); if (!I.sq.on[i]) { g.strokeStyle = css.mut; g.lineWidth = 0.8; g.stroke(); } }
-      }
+      g.font = '11px ' + css.font;
       g.restore();
-      const w = g.measureText(name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(6, y0 + 3, w + 8, 15); g.globalAlpha = 1;
-      g.fillStyle = css.mut; g.textAlign = 'left'; g.fillText(name, 10, y0 + 11);
-    });
 
-    // 십자선
-    if (cross) {
-      const px = Math.round(x(cross.i)) + 0.5; g.strokeStyle = css.mut; g.lineWidth = 1; g.setLineDash([3, 3]);
-      line(px, 0, px, H - L.time);
-      if (cross.y < mh) { line(0, cross.y, pw, cross.y); }
-      g.setLineDash([]);
-      const box = (t, bx, by, w) => { g.fillStyle = css.fg; g.fillRect(bx, by - 9, w, 18); g.fillStyle = css.bg; g.fillText(t, bx + 5, by); };
-      g.textAlign = 'left';
-      if (cross.y < mh) box(comma(Math.max(0, Math.round(Y.p(cross.y)))), pw + 1, cross.y, L.axis);
-      const t = day(B.t[cross.i]), w = g.measureText(t).width + 10; box(t, Math.max(0, Math.min(pw - w, px - w / 2)), H - L.time / 2, w);
-    }
-    legend();
-    $('#home').hidden = Math.abs(view.off) < 0.5 && Math.abs(view.bw / view.home - 1) < 0.02 && view.ys === 1;
+      // 오른쪽 가격: 현재가 > 이평선·매물대 > FVG > 눈금 순으로 자리 차지
+      const ly = y(last), lab = [];
+      const free = (yy) => yy > 7 && yy < mh - 5 && lab.every((v) => Math.abs(v - yy) >= 13);
+      g.strokeStyle = css.line; line(pw + 0.5, 0, pw + 0.5, H); g.textAlign = 'left';
+      const dn = D.d.c.length, upDay = now && intra(S.tf) ? dn < 2 || last >= D.d.c[dn - 2] : N < 2 || last >= B.c[N - 2];
+      if (ly > 0 && ly < mh) {
+        g.strokeStyle = upDay ? css.up : css.dn; g.globalAlpha = 0.6; g.setLineDash([2, 3]); line(0, Math.round(ly) + 0.5, pw, Math.round(ly) + 0.5); g.setLineDash([]); g.globalAlpha = 1;
+        g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
+      }
+      // 이평선과 POC·VAH·VAL 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
+      const ml = [...maOn().map((n) => ({col: css['ma' + n], v: I.ma[n][N - 1]})), ...vps.map((q) => ({col: css.vp, v: q.v}))].filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
+      const seen = lab.length > 0, hiSide = seen ? ml.filter((q) => q.y0 <= ly).reverse() : [], loSide = seen ? ml.filter((q) => q.y0 > ly) : ml;
+      let edge = ly - 16; for (const q of hiSide) { q.y = Math.min(q.y, edge); edge = q.y - 13; }
+      edge = seen ? ly + 16 : 8; for (const q of loSide) { q.y = Math.max(q.y, edge); edge = q.y + 13; }
+      for (const q of ml) {
+        if (q.y < 6 || q.y > mh - 5) continue;
+        lab.push(q.y); g.strokeStyle = g.fillStyle = q.col; g.lineWidth = 1.5; line(pw + 1, q.y0, pw + 5, q.y);
+        g.font = '600 11px ' + css.font; g.fillText(comma(rnd(q.v)), pw + 6, q.y);
+      }
+      g.lineWidth = 1;
+      for (const q of tags.sort((p, r) => r.w - p.w)) if (free(q.y)) { lab.push(q.y); g.fillStyle = q.col; g.font = (q.w === 3 ? '600 ' : '') + '11px ' + css.font; g.fillText(q.t, pw + 6, q.y); }
+      g.font = '11px ' + css.font; g.fillStyle = css.mut; g.globalAlpha = 0.65;
+      for (const v of ticks) { const yy = y(v); if (free(yy) && g.measureText(comma(v)).width < L.axis - 5) { lab.push(yy); g.fillText(comma(v), pw + 6, yy); } }
+      g.globalAlpha = 1;
+
+      // 아래 칸
+      const ci = cross ? cross.i : N - 1;
+      if (L.ch) CMP.paint({g, css, x, B, I, D, tf: S.tf, log, from: Math.min(N - 1, Math.max(0, Math.ceil(iRaw(0)))), to: Math.max(0, Math.min(N - 1, Math.floor(iRaw(pw)))), cross, y0: mh, h: L.ch, W, pw, name: nameOf, short: cmpDay});
+      panes().forEach((k, s) => {
+        const y0 = mh + L.ch + s * sh, t0 = y0 + 18, b0 = y0 + sh - 5;
+        g.strokeStyle = css.line; g.lineWidth = 1; line(0, y0 + 0.5, W, y0 + 0.5);
+        let mn, mx, marks = [], name;
+        if (k === 'rsi') { mn = 10; mx = 90; marks = [30, 50, 70]; name = `RSI 14   ${I.rsi[ci] == null ? '—' : I.rsi[ci].toFixed(1)}`; }
+        else if (k === 'dd') { mx = 0; mn = -5; for (let i = from; i <= to; i++) mn = Math.min(mn, I.dd[i]); marks = [0, Math.round(mn / 2 / 5) * 5, Math.round(mn / 5) * 5]; name = `고점 대비   ${pct(I.dd[ci])}`; }
+        else if (k === 'sq') { mx = 1e-9; for (let i = from; i <= to; i++) if (I.sq.v[i] != null) mx = Math.max(mx, Math.abs(I.sq.v[i])); mn = -mx; marks = [0]; const v = I.sq.v[ci]; name = `SQZMOM 20·1.5   ${v == null ? '—' : comma(rnd(v))}` + (I.sq.on[ci] == null ? '' : `   ${I.sq.on[ci] ? '눌림' : '풀림'} ${I.sq.run[ci]}봉째`); }
+        else { mx = 1e-9; for (let i = from; i <= to; i++) for (const a of [I.macd.line, I.macd.signal, I.macd.hist]) if (a[i] != null) mx = Math.max(mx, Math.abs(a[i])); mn = -mx; marks = [0]; const v = I.macd.line[ci], q = I.macd.signal[ci]; name = `MACD 12·26·9   ${v == null ? '—' : comma(rnd(v))}   시그널 ${q == null ? '—' : comma(rnd(q))}`; }
+        const yy = (v) => b0 - (v - mn) / (mx - mn) * (b0 - t0);
+        if (k === 'rsi') { g.fillStyle = css.grid; g.fillRect(0, yy(70), pw, yy(30) - yy(70)); }
+        g.strokeStyle = css.line; g.fillStyle = css.mut; g.textAlign = 'left';
+        let py = -99;
+        for (const v of [...new Set(marks)]) { g.setLineDash([2, 3]); line(0, Math.round(yy(v)) + 0.5, pw, Math.round(yy(v)) + 0.5); g.setLineDash([]); if (Math.abs(yy(v) - py) > 12) { g.fillText(k === 'dd' ? v + '%' : String(v), pw + 6, yy(v)); py = yy(v); } }
+        clip(y0, sh);
+        if (k === 'rsi') { g.strokeStyle = css.ma50; g.lineWidth = 1.5; path(I.rsi, yy); }
+        if (k === 'dd') { g.beginPath(); g.moveTo(x(from), yy(0)); for (let i = from; i <= to; i++) g.lineTo(x(i), yy(I.dd[i])); g.lineTo(x(to), yy(0)); g.fillStyle = css.dn; g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1; g.strokeStyle = css.dn; g.lineWidth = 1.3; path(I.dd, yy); }
+        if (k === 'macd') {
+          g.globalAlpha = 0.5;
+          for (let i = from; i <= to; i++) { const v = I.macd.hist[i]; if (v == null) continue; g.fillStyle = v >= 0 ? css.up : css.dn; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.abs(yy(v) - yy(0))); }
+          g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeStyle = css.fg; path(I.macd.line, yy); g.strokeStyle = css.sig; path(I.macd.signal, yy);
+        }
+        if (k === 'sq') {   // 막대: 커지는 중이면 진하게, 줄어드는 중이면 흐리게. 0선의 점: 눌림은 진한 점, 풀림은 빈 점
+          for (let i = from; i <= to; i++) { const v = I.sq.v[i]; if (v == null) continue; g.fillStyle = v > 0 ? css.up : css.dn; g.globalAlpha = Math.abs(v) >= Math.abs(I.sq.v[i - 1] ?? 0) ? 0.85 : 0.35; g.fillRect(x(i) - bodyW / 2, Math.min(yy(0), yy(v)), bodyW, Math.max(1, Math.abs(yy(v) - yy(0)))); }
+          g.globalAlpha = 1; const r = Math.max(1, Math.min(2.6, view.bw * 0.36));
+          for (let i = from; i <= to; i++) { if (I.sq.on[i] == null) continue; g.beginPath(); g.arc(x(i), yy(0), r, 0, 7); g.fillStyle = I.sq.on[i] ? css.fg : css.bg; g.fill(); if (!I.sq.on[i]) { g.strokeStyle = css.mut; g.lineWidth = 0.8; g.stroke(); } }
+        }
+        g.restore();
+        const w = g.measureText(name).width; g.fillStyle = css.bg; g.globalAlpha = 0.8; g.fillRect(6, y0 + 3, w + 8, 15); g.globalAlpha = 1;
+        g.fillStyle = css.mut; g.textAlign = 'left'; g.fillText(name, 10, y0 + 11);
+      });
+
+      // 십자선
+      if (cross) {
+        const px = Math.round(x(cross.i)) + 0.5; g.strokeStyle = css.mut; g.lineWidth = 1; g.setLineDash([3, 3]);
+        line(px, 0, px, H - L.time);
+        if (cross.y < mh) { line(0, cross.y, pw, cross.y); }
+        g.setLineDash([]);
+        const box = (t, bx, by, w) => { g.fillStyle = css.fg; g.fillRect(bx, by - 9, w, 18); g.fillStyle = css.bg; g.fillText(t, bx + 5, by); };
+        g.textAlign = 'left';
+        if (cross.y < mh) box(comma(Math.max(0, Math.round(Y.p(cross.y)))), pw + 1, cross.y, L.axis);
+        const t = day(B.t[cross.i]), w = g.measureText(t).width + 10; box(t, Math.max(0, Math.min(pw - w, px - w / 2)), H - L.time / 2, w);
+      }
+      legend();
+      $('#home').hidden = Math.abs(view.off) < 0.5 && Math.abs(view.bw / view.home - 1) < 0.02 && view.ys === 1;
+    };
+    // clip(0, mh)는 본문 시작에서 열었다. 보관한 배경은 클립 없이 복사한다.
+    g.restore(); details();
   };
 
   // ---------- 조작 ----------
@@ -593,7 +633,7 @@
   let axisTap = 0;
   const onAxis = (p) => p.x >= L.pw && p.y < L.mh;
   const scaleY = (ys, from = view.ys, yo = view.yo) => { ys = Math.max(0.2, Math.min(20, ys)); if (Math.abs(ys - 1) < 0.03) ys = 1; view.yo = yo * ys / from; view.ys = ys; draw(); };
-  const setCross = (p) => { cross = {i: iAt(p.x), y: Math.max(1, Math.min(H - L.time, p.y))}; draw(); };
+  const setCross = (p) => { cross = {i: iAt(p.x), y: Math.max(1, Math.min(H - L.time, p.y))}; draw(true); };
   const moveFib = (p) => {
     let best = null, bd = 30;
     for (const q of I.z) { const d = Math.hypot(x(q.i) - p.x, Y.y(q.p) - p.y); if (d < bd) { bd = d; best = {i: q.i, p: q.p, top: q.top}; } }
@@ -620,7 +660,7 @@
   cv.addEventListener('pointermove', (e) => {
     if (!B) return;
     const p = at(e);
-    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { cv.style.cursor = onAxis(p) ? 'ns-resize' : handle(p) ? 'grab' : 'crosshair'; if (p.x < L.pw) setCross(p); else if (cross) { cross = null; draw(); } } return; }
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { cv.style.cursor = onAxis(p) ? 'ns-resize' : handle(p) ? 'grab' : 'crosshair'; if (p.x < L.pw) setCross(p); else if (cross) { cross = null; draw(true); } } return; }
     pts.set(e.pointerId, p);
     if (pinch && pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = (a.x + b.x) / 2;
@@ -643,7 +683,7 @@
     drag = null; draw();
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !pts.size && cross) { cross = null; draw(); } });
+  cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !pts.size && cross) { cross = null; draw(true); } });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   cv.addEventListener('wheel', (e) => {
@@ -677,9 +717,10 @@
 
   // ---------- 장중 현재가 ----------
   if (F) {
-    let soon = 0;
-    F.start(() => {   // 체결이 몰려 와도 0.4초에 한 번만 다시 그린다
-      if (!soon) soon = setTimeout(() => { soon = 0; if (D && B && D[S.tf] && F.on(D, S.tf) && !(drag && drag.k)) { reload(); head(); } }, 400);
+    let soon = 0, barsChanged = false;
+    F.start((bars = true) => {   // 체결이 몰려 와도 0.4초에 한 번만 다시 그린다
+      barsChanged ||= bars;
+      if (!soon) soon = setTimeout(() => { soon = 0; const re = barsChanged; barsChanged = false; if (D && B && D[S.tf] && F.on(D, S.tf) && !(drag && drag.k)) { if (re) reload(); head(); } }, 400);
     }, () => { if (!$('#q').value) renderList(); });
     setInterval(() => { if (D && B) head(); }, 5000);
   } else quote = Quote.start((code, q) => {
@@ -1002,11 +1043,14 @@
   theme(); applyFull(); panel();
   if (LV) LV.load().then((x) => { levels = x; renderList(); if (D && B) { head(); draw(); warm(); } });   // 차트는 기다리지 않고 먼저 그린다
   (async () => {
+    const h = location.hash.slice(1), known = !F && (/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0]);
+    // 이미 열 종목을 알면 목록 다운로드와 동시에 차트를 받는다.
+    if (known) open(known);
     if (F) list = F.list.map((v) => [v.id, v.name, '', 0, cho(v.name).replace(/\s/g, ''), v.name.toLowerCase().replace(/\s/g, ''), v.part]);
     else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
     renderList();
-    const h = location.hash.slice(1);
     if (F) open([h, recent[0], fav[0], 'BTC'].find((c) => list.some((v) => v[0] === c)));
-    else open(/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0] || (list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);
+    else if (!asked) open((list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);
+    else if (D && B) warm();
   })();
 })();
