@@ -18,6 +18,10 @@
     const raw = d.raw[spec(tf).iv], b = key(tf) ? HL.group(raw, key(tf)) : raw;
     d[tf] = {t: b.map((x) => stamp(x.timestamp, tf)), o: b.map((x) => x.open), h: b.map((x) => x.high), l: b.map((x) => x.low), c: b.map((x) => x.close), v: b.map((x) => x.volume)};
   };
+  const putCols = (d, tf, b) => {
+    const out = d[tf], t = stamp(b.timestamp, tf), n = out.t.length, i = n && out.t[n - 1] === t ? n - 1 : n;
+    [t, b.open, b.high, b.low, b.close, b.volume].forEach((v, k) => { out[['t', 'o', 'h', 'l', 'c', 'v'][k]][i] = v; });
+  };
   const pull = async (d, iv) => {   // 처음이면 최근 2,000개, 아니면 마지막에서 두 번째 봉부터
     const old = d.raw[iv] || [], step = Object.values(HL.TFS).find((x) => x.iv === iv).step, from = old.length > 1 ? old[old.length - 2].timestamp : iv === '1d' ? 0 : Date.now() - FIRST * step;
     const a = await HL.candles(d.coin, iv, from);
@@ -47,11 +51,26 @@
     const {iv, step} = spec(cur.tf), raw = cur.d.raw[iv], last = raw[raw.length - 1].timestamp;
     if (b.timestamp > last + step || cur.short) refill();
     if (b.timestamp > last + step) return;   // 사이가 빈 채로 붙이면 다시 받을 때 빈 곳을 모른다
-    if (HL.put(raw, b)) { cols(cur.d, cur.tf); changed(); }
+    const got = HL.put(raw, b);
+    if (got) {
+      const capped = raw.length > KEEP;
+      if (capped) raw.splice(0, raw.length - KEEP);
+      // 화면에 쓰는 배열은 다음 그리기까지 유지한다. 체결이 몰려도 변환은 한 번만 한다.
+      cur.full ||= got === 'late' || capped || (cur.pending && b.timestamp > last);
+      cur.pending = true;
+      changed(true);
+    }
+  };
+  const flush = (d, tf) => {
+    if (!cur || cur.d !== d || cur.tf !== tf || !cur.pending) return;
+    const raw = d.raw[spec(tf).iv];
+    if (cur.full) cols(d, tf);
+    else putCols(d, tf, key(tf) ? HL.tail(raw, key(tf)) : raw[raw.length - 1]);
+    cur.pending = cur.full = false;
   };
   const start = (onChange, onList) => {
     changed = onChange; listed = onList;
-    stream = HL.stream({bar: (b) => { if (cur) onBar(b); }, ctx: (q) => { if (cur) { quotes.set(cur.d.coin, q); changed(); } }, gap: refill});
+    stream = HL.stream({bar: (b) => { if (cur) onBar(b); }, ctx: (q) => { if (cur) { quotes.set(cur.d.coin, q); changed(false); } }, gap: refill});
     const box = document.querySelector('#find');
     const all = async () => {   // 목록이 보일 때만
       if (document.hidden || getComputedStyle(box).display === 'none') return;
@@ -67,5 +86,5 @@
     b.textContent = q.mid.toLocaleString('ko-KR', {minimumFractionDigits: s.dec, maximumFractionDigits: s.dec});
     e.textContent = (ch > 0 ? '+' : '') + ch.toFixed(2) + '%'; e.className = ch > 0 ? 'up' : ch < 0 ? 'dn' : ''; el.append(b, e);
   };
-  window.Feed = {list: HL.SYMS, open, load, watch, start, tag, live: () => !!stream && stream.live(), prev: (d) => (quotes.get(d.coin) || {}).prev, on: (d, tf) => !!cur && cur.d === d && cur.tf === tf, join, stamp};
+  window.Feed = {list: HL.SYMS, open, load, watch, start, flush, tag, live: () => !!stream && stream.live(), prev: (d) => (quotes.get(d.coin) || {}).prev, on: (d, tf) => !!cur && cur.d === d && cur.tf === tf, join, stamp};
 })();
