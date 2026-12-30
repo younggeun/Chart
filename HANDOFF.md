@@ -31,12 +31,11 @@
 
 ## 데이터 갱신
 
-- screener-claude의 Cloudflare Worker(`screener-cron`)가 평일 16:20·17:40·20:30, 화~토 07:20(KST)에 `data.yml`을 부름. 새 크론을 쓰지 않고 이미 있는 10분 크론 안에서 시각을 보고 고름
+- screener-claude의 Cloudflare Worker(`screener-cron`)가 평일 16:20·17:40·20:30, 화~토 07:20(KST)에 `data.yml`을 부름.
 - 첫 실행을 확인함: 12/30 16:20:15에 시작해 3,983종목을 모두 받고(실패 0) 16:34에 배포까지 끝남
 - 평일에 16:00 뒤로 한 번 받았으면 그날 뒤의 실행은 종목을 다시 받지 않음. 07:20은 늘 다시 받음
 - GitHub 예약 네 개는 예비로 남겨 둠. 몇 시간씩 늦음. 급하면 Actions에서 `channel-data`를 직접 돌림(12~18분)
 - Worker의 토큰은 GitHub 토큰 목록에서 `screener-worker`, 저장소 시크릿에서는 `GH_DISPATCH_TOKEN`. screener-claude와 Chart 두 저장소의 Actions 읽기·쓰기가 있어야 함. 갱신이 제시간에 안 돌면 이 권한과 screener-claude의 `cf-worker` 배포부터 볼 것. 그 배포의 점검은 `scan.yml`만 봐서 Chart 권한이 빠져도 초록불임
-- 코드로 센 Cloudflare 크론은 5개(`screener-cron` 3, `screener-alert` 2)로 무료 한도 5개를 다 씀. 새 예약이 필요하면 10분 크론 안에 넣음
 - 받기 로그의 "빠진 것 있음 2866~2867"은 매번 같음. 갱신할 때마다 이 숫자가 크게 달라졌는지만 봄
 
 ## 남은 확인
