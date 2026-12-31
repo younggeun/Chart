@@ -21,7 +21,7 @@ const stock = (code) => {
   return {code, name: s.name, market: '코스피', type: 'stock', updated: '2026-12-24 21:00', d: bars(t, s.close, BOOST[code], (s.flow || {}).top), w: bars([...new Set(t.map(week))], s.close), m: bars([...new Set(t.map((x) => x / 100 | 0))], s.close), h4: bars(t.flatMap((x) => [x * 100 + 9, x * 100 + 13]), s.close)};
 };
 const h1 = (code) => bars(days(60).flatMap((x) => [9, 10, 11, 12, 13, 14, 15].map((h) => x * 100 + h)), STOCKS[code].close);
-const LIST = {updated: '2026-12-24 21:00', scope: '', items: Object.entries(STOCKS).map(([c, s]) => [c, s.name, s.market, 0])};
+const LIST = {updated: '2026-12-24 21:00', scope: '', items: Object.entries(STOCKS).map(([c, s]) => [c, s.name, s.market, 0]), px: Object.fromEntries(Object.entries(STOCKS).map(([c, s], i) => [c, [s.close, [1.5, -2.25, 0, 7.31][i % 4]]]))};
 const TYPE = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'};
 const lost = new Set();   // 받기에 실패하게 할 종목
 const server = http.createServer((q, r) => {
@@ -42,6 +42,7 @@ const run = async (name, dev, page, act, set = {}) => {
   if (!name.includes(only)) return;
   const fails = [], ctx = await browser.newContext(dev), p = await ctx.newPage(), st = {level: FLOW, quote: null, down: false, ...set}, cors = {'access-control-allow-origin': '*'};
   p.setDefaultTimeout(8000); p.on('pageerror', (e) => fails.push('오류 ' + e.message));
+  if (st.noPx) await p.route('**/stock/data/list.json', (r) => { const {px, ...old} = LIST; return r.fulfill({json: old}); });
   if (st.holdList) await p.route('**/stock/data/list.json', async (r) => {
     st.listWaiting = true; await new Promise((resolve) => { st.releaseList = resolve; });
     st.listWaiting = false; await r.fulfill({json: LIST});
@@ -140,7 +141,7 @@ const TESTS = [
     ok('단추', n > 15, n); ok('다 켜도 그려짐', (await drawn(() => tf('w'))).length > 10);
   }],
   ['국내 찾기', PHONE, HOME + '437730', async ({p, ok, text, until}) => {
-    await p.click('#name'); const list = await text('list'); ok('흐름 묶음', /흐름 5 오늘 돌파 1 LG씨엔에스 지지 중 3 뚫었다 밀림 1 (?!HL)/.test(list), list);
+    await p.click('#name'); const list = await text('list'); ok('흐름 묶음', /흐름 5 오늘 돌파 1 LG씨엔에스 [\d,]+ [+-]?[\d.]+% 지지 중 3 뚫었다 밀림 1 (?!HL)/.test(list), list);
     for (const [q, name] of [['하이', '하이브'], ['ㅎㅇㅂ', '하이브'], ['0112', 'HMM']]) { await p.fill('#q', q); ok(q, (await text('list')).startsWith(name), await text('list')); }
     await p.fill('#q', '하이'); await p.click('.it'); ok('고르면 바뀜', await until(() => document.getElementById('nm').textContent === '하이브'));
   }],
@@ -184,9 +185,28 @@ const TESTS = [
   }, {level: FLOW2.replace('"year": 15350', '"year": 14200')}],   // 지어낸 봉에서 화면 안에 들어오는 값
   ['강한 종목과 흐름 목록', PHONE, HOME + '036540', async ({p, ok, text}) => {
     ok('머리 줄', /^강한 종목/.test(await text('flow')), await text('flow')); await p.click('#name');
-    let l = await text('list'); ok('접힘', /흐름 6 오늘 돌파 1 RFHIC 지지 중 2 뚫었다 밀림 1 강한 종목 2 (?!SFA)/.test(l) && !l.includes('이어지는 추세'), l.slice(0, 200));
-    await p.click('.fold:has-text("강한 종목")'); l = await text('list'); ok('펼침', /강한 종목 2 SFA반도체 미코/.test(l), l.slice(0, 200)); await p.click('.fold:has-text("흐름 6")'); l = await text('list'); ok('통째로 접힘', !l.includes('강한 종목'), l.slice(0, 200));
+    let l = await text('list'); ok('접힘', /흐름 6 오늘 돌파 1 RFHIC [\d,]+ [+-]?[\d.]+% 지지 중 2 뚫었다 밀림 1 강한 종목 2 (?!SFA)/.test(l) && !l.includes('이어지는 추세'), l.slice(0, 200));
+    await p.click('.fold:has-text("강한 종목")'); l = await text('list'); ok('펼침', /강한 종목 2 SFA반도체 [\d,]+ [+-]?[\d.]+% 미코/.test(l), l.slice(0, 200)); await p.click('.fold:has-text("흐름 6")'); l = await text('list'); ok('통째로 접힘', !l.includes('강한 종목'), l.slice(0, 200));
   }, {level: FLOW2}],
+  ['목록 가격과 정렬', PHONE, HOME + '036540', async ({p, ok}) => {
+    const row = (n) => p.locator('#list .it', {hasText: n}).first().innerText(), names = (h) => p.evaluate((h) => { const out = []; let on = false; for (const e of document.querySelectorAll('#list > *')) { if (e.tagName === 'H4') on = e.textContent.startsWith(h); else if (on) out.push(e.querySelector('span').textContent); } return out; }, h);
+    const pc = (n) => +(LIST.px[Object.keys(STOCKS).find((c) => STOCKS[c].name === n)][1]);
+    await p.click('#name'); const r = await row('RFHIC'); ok('가격과 등락률', r.includes(STOCKS['218410'].close.toLocaleString('ko-KR')) && /%/.test(r), r);
+    ok('처음엔 기본순, 바뀐 표시 없음', await p.getAttribute('#sort [data-sort=""]', 'aria-pressed') === 'true' && await p.locator('.dot').count() === 0);
+    await p.click('.fold:has-text("지지 중")'); await p.click('#sort [data-sort=pct]'); const a = await names('지지 중'); ok('묶음 안에서 등락률순', a.length > 1 && a.every((n, i) => !i || pc(a[i - 1]) >= pc(n)), a);
+    await p.click('#sort [data-sort=gap]'); ok('돌파선까지 거리', /돌파선 [+-]?\d/.test(await row('RFHIC')), await row('RFHIC'));
+    await p.fill('#q', '미코'); ok('찾는 동안은 정렬 숨김', await p.locator('#sort').isHidden()); await p.fill('#q', '');
+    ok('가로로 안 넘침', await p.evaluate(() => { const l = document.getElementById('list'); return l.scrollWidth <= l.clientWidth; }));
+    await p.reload(); await p.waitForTimeout(500); ok('정렬 기억', await p.getAttribute('#sort [data-sort=gap]', 'aria-pressed') === 'true');
+  }, {level: FLOW2}],
+  ['바뀐 종목 표시', SMALL, HOME + '036540', async ({p, st, ok, text}) => {
+    const j = JSON.parse(FLOW2); j.date = '2026-12-28'; j.stocks['218410'].flow.state = '지지 중'; delete j.stocks['036540'].flow; j.stocks['036540'].tier = '관심'; st.level = JSON.stringify(j);
+    await p.reload(); await p.waitForTimeout(500); await p.click('#name');
+    ok('견준 날', (await text('sort')).includes('12/24 뒤로 바뀜'), await text('sort')); const l = await text('list'); ok('픽·관심의 앞 등급', /SFA반도체 전: 다음 순위/.test(l), l.slice(0, 200)); ok('접힌 묶음 제목에 점', await p.locator('.fold:has-text("지지 중") .dot').count() === 1 && await p.locator('.fold .dot').count() === 1);
+    await p.click('.fold:has-text("지지 중")'); ok('앞 상태', /RFHIC 전: 오늘 돌파/.test(await text('list'))); ok('펼치면 종목에만, 바뀐 것만', await p.locator('.it .dot').count() === 2 && await p.locator('.fold .dot').count() === 0);
+    ok('좁아도 안 넘침', await p.evaluate(() => { const l = document.getElementById('list'); return l.scrollWidth <= l.clientWidth; }));
+  }, {level: FLOW2}],
+  ['가격 없는 옛 목록', PHONE, HOME + '036540', async ({p, ok}) => { await p.click('#name'); ok('목록은 나오고 정렬은 숨김', await p.locator('#list .it').count() > 3 && await p.locator('#sort').isHidden() && await p.locator('.num b').count() === 0); }, {level: FLOW2, noPx: true}],
   ['지난 픽', PHONE, HOME + '036540', async ({p, ok, text, tf, drawn, sheet}) => {   // 이름표만. 옛 파일에 남은 hold는 무시한다
     ok('머리 줄', /^지난 픽 ·/.test(await text('lv')), await text('lv')); await sheet('[data-set=lv]'); const t = await drawn(() => tf('d')), w = /진입|내 손절|2R|시가 매도|내일 매도|이어지는 픽/; ok('선도 이름표도 없음', t.length > 10 && !t.some((v) => w.test(v)), t.filter((v) => w.test(v)));
     await p.click('#name'); const l = await text('list'); ok('목록', /지난 픽 1 SFA반도체/.test(l) && !/일째/.test(l), l.slice(0, 120)); ok('글자가 하나도 없음', !w.test(await p.evaluate(() => document.body.textContent)));
@@ -197,7 +217,7 @@ const TESTS = [
       st.level = JSON.stringify(j); await p.goto('about:blank'); await p.goto(base + HOME + '036540'); await p.waitForTimeout(700); const t = await drawn(() => tf('d')); return ['피벗', '손절'].filter((w) => t.some((v) => v.startsWith(w))).join();
     };
     for (const [tier, flow, want] of [['픽', 1, '피벗,손절'], ['기준미달', 1, ''], ['기준미달', 0, '피벗']]) { const got = await see(tier, flow); ok(`${tier} flow ${flow}`, got === want, got); }
-    await see('기준미달', 1, 1); await p.click('#name'); const l = await text('list'); ok('past면 지난 픽에도', /지난 픽 1 SFA반도체 관심/.test(l), l.slice(0, 100));
+    await see('기준미달', 1, 1); await p.click('#name'); const l = await text('list'); ok('past면 지난 픽에도', /지난 픽 1 SFA반도체 [\d,]+ [+-]?[\d.]+% 관심/.test(l), l.slice(0, 100));
   }, {level: FLOW2}],
   ['모르는 상태와 등급', PHONE, HOME + '036540', async ({ok, text, tf, drawn}) => { ok('차트는 그려짐', (await drawn(() => tf('d'))).length > 10); ok('흐름 줄 없음', await text('flow') === null); }, {level: FLOW2.replace(/"강한 종목"/g, '"새 상태"').replace(/"다음 순위"/g, '"새 등급"')}],
   ['비교 고르기', PHONE, HOME + '437730', async ({p, ok, text, tf, drawn, sheet, until}) => {

@@ -32,8 +32,10 @@
   const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'cmp1', 'cmp2', 'cmp3', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
+  // 브랜치별 테스트 주소(workers.dev)에는 종목 데이터가 없어 진짜 사이트의 것을 읽는다
+  const HOST = /\.workers\.dev$/.test(location.hostname) ? 'https://younggeun.github.io/Chart/stock/' : '';
   const fetchJson = async (url) => {
-    const r = await fetch(url, {cache: 'no-cache'});
+    const r = await fetch(HOST + url, {cache: 'no-cache'});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const buf = new Uint8Array(await r.arrayBuffer());
     if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
@@ -822,7 +824,21 @@
   const cho = (s) => [...s].map((ch) => { const k = ch.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : ch; }).join('');
   const unfold = new Set(['픽', '지난 픽', '관심', '흐름', '흐름/오늘 돌파', '흐름/뚫기 직전']);   // 펼쳐 둔 등급. 수가 많은 기준미달·다음 순위와 나머지 흐름은 접어 둔다
   let picking = false;   // 비교할 종목을 고르는 중. 같은 찾기 화면을 쓴다
+  // 국내 목록: 이름 아래 작은 글자, 오른쪽에 마지막으로 받은 가격과 등락률
+  let px = null, sort = load(KEY + '.sort', ''), seen = null;
+  const sorts = () => {
+    if (F) return;
+    $('#sort').hidden = picking || !!$('#q').value.trim() || !px;
+    for (const b of $$('#sort [data-sort]')) { press(b, b.dataset.sort === sort); b.disabled = b.dataset.sort === 'gap' && !levels; }
+    $('#sort small').textContent = seen && levels ? `● ${LV.md(seen.date)} 뒤로 바뀜` : '';
+  };
+  const price = (code) => {
+    const q = px && px[code], e = document.createElement('i'); e.className = 'num'; if (!q) return e;
+    const b = document.createElement('b'), c = document.createElement('em'); b.textContent = comma(q[0]); c.textContent = pct(q[1], 2); c.className = q[1] > 0 ? 'up' : q[1] < 0 ? 'dn' : ''; e.append(b, c); return e;
+  };
+  const dot = () => { const d = document.createElement('i'); d.className = 'dot'; d.setAttribute('aria-label', '바뀜'); return d; }, newer = (c, tier) => LV.moved(seen && seen.s, levels, c, tier);
   const renderList = () => {
+    sorts();
     if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
     const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
     const by = new Map(list.map((v) => [v[0], v]));
@@ -834,26 +850,34 @@
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
         box.append(b); return;
       }
-      b.append(c); if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
+      if (!F) {   // 두 줄로: 이름(등급) / 바뀐 점, 순위·셋업, 돌파선까지
+        const w = document.createElement('div'), t = document.createElement('div'), ch = s && tier ? newer(v[0], tier) : '', far = sort === 'gap' && s ? LV.away(levels, v[0], px) : null;
+        if (ch && c.textContent === '새로') c.textContent = '';
+        const say = [ch, c.textContent, far === null ? '' : `돌파선 ${pct(far)}`].filter(Boolean).join(' · ');
+        c.textContent = say; if (ch) n.prepend(dot());
+        t.append(...b.children); w.className = 'two'; w.append(t); if (say) w.append(c); b.append(w, price(v[0]));
+      } else b.append(c);
+      if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
     const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach((v) => item(v)); };
-    const fold = (name, k, n, small) => {   // 누르면 접고 펴는 제목. 펼쳐져 있으면 true
+    const fold = (name, k, n, small, hot) => {   // 누르면 접고 펴는 제목. 펼쳐져 있으면 true
       const on = unfold.has(k), h = document.createElement('h4'), b = document.createElement('button');
-      if (small) h.className = 'small'; b.className = 'fold'; b.textContent = name; b.disabled = !n; b.setAttribute('aria-expanded', on && n > 0);
+      if (small) h.className = 'small'; b.className = 'fold'; b.textContent = name; b.disabled = !n; b.setAttribute('aria-expanded', on && n > 0); if (hot && !on) b.append(dot());
       b.onclick = () => { const y = box.scrollTop; if (on) unfold.delete(k); else unfold.add(k); renderList(); box.scrollTop = y; };
       h.append(b); box.append(h); return on;
     };
-    const tiers = () => LV.groups(levels).forEach(([t, codes], i) => {
-      const a = codes.filter((c) => by.has(c)), show = (z) => z.forEach((c) => item(by.get(c), t));
-      if (!fold(`${t} ${a.length}${i ? '' : ' · ' + levels.date.slice(5).split('-').map(Number).join('/')}`, t, a.length)) return;
-      if (t !== '흐름') show(a); else for (const [st, z] of LV.flowParts(levels, a)) if (fold(`${st} ${z.length}`, '흐름/' + st, z.length, true)) show(z);
+    const tiers = () => LV.groups(levels, sort, px).forEach(([t, codes], i) => {
+      const a = codes.filter((c) => by.has(c)), hot = (z) => z.some((c) => newer(c, t)), show = (z) => z.forEach((c) => item(by.get(c), t));
+      if (!fold(`${t} ${a.length}${i ? '' : ' · ' + levels.date.slice(5).split('-').map(Number).join('/')}`, t, a.length, false, hot(a))) return;
+      if (t !== '흐름') show(a); else for (const [st, z] of LV.flowParts(levels, a)) if (fold(`${st} ${z.length}`, '흐름/' + st, z.length, true, hot(z))) show(z);
     });
     if (!q && picking) { const top = new Set([...CMP.codes(), ...CMP.INDEX]), get = (a) => a.map((c) => by.get(c)).filter(Boolean); part('비교 중', get(CMP.codes())); part('지수를 따라가는 ETF', get(CMP.INDEX.filter((c) => !CMP.has(c)))); part('즐겨찾기', get(fav.filter((c) => !top.has(c)))); part('최근 본 종목', get(recent.filter((c) => !top.has(c) && !fav.includes(c)))); part('시가총액 순', list.filter((v) => !v[3] && !top.has(v[0])).slice(0, 30)); return; }
-    if (!q) { part('즐겨찾기', fav.map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
+    if (!q) { part('즐겨찾기', (F ? fav : LV.arrange(fav, sort, levels, px)).map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
     const isCho = /^[ㄱ-ㅎ]+$/.test(q);
     const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
     hit.forEach((r) => item(r.v));
     if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.' + (scope ? ` 지금은 ${scope} 종목만 있어요.` : ''); box.append(p); }
   };
+  if (!F) for (const b of $$('#sort [data-sort]')) b.onclick = () => { sort = b.dataset.sort; save(KEY + '.sort', sort); renderList(); $('#list').scrollTop = 0; warm(); };
   const closeFind = () => { $('#find').classList.remove('open'); $('#q').blur(); if (picking) { picking = false; $('#q').value = ''; renderList(); } };
   $('#name').onclick = () => { sheet(false); $('#find').classList.add('open'); renderList(); if (!F) $('#q').focus(); };
   $('#find-x').onclick = closeFind;
@@ -944,7 +968,7 @@
 
     const order = () => {
       if (F) return Levels.order(fav, null, list.map((v) => v[0]));
-      const has = new Set(list.map((v) => v[0])); return Levels.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0])).filter((c) => has.has(c));
+      const has = new Set(list.map((v) => v[0])); return Levels.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0]), sort, px).filter((c) => has.has(c));
     };
     const next = () => { const o = order(); return [-1, 1].map((d) => Levels.step(o, goal || asked, d, !!F)); };
     // 보던 봉까지 미리 받는다. 못 받으면 open이 안내한다
@@ -1041,13 +1065,13 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code) && (!F || list.some((v) => v[0] === c))) open(c); });
   theme(); applyFull(); panel();
-  if (LV) LV.load().then((x) => { levels = x; renderList(); if (D && B) { head(); draw(); warm(); } });   // 차트는 기다리지 않고 먼저 그린다
+  if (LV) LV.load().then((x) => { levels = x; if (x) { const m = LV.remember(load(KEY + '.seen', null), x); save(KEY + '.seen', m); seen = m.prev; } renderList(); if (D && B) { head(); draw(); warm(); } });   // 차트는 기다리지 않고 먼저 그린다
   (async () => {
     const h = location.hash.slice(1), known = !F && (/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0]);
     // 이미 열 종목을 알면 목록 다운로드와 동시에 차트를 받는다.
     if (known) open(known);
     if (F) list = F.list.map((v) => [v.id, v.name, '', 0, cho(v.name).replace(/\s/g, ''), v.name.toLowerCase().replace(/\s/g, ''), v.part]);
-    else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음`; } catch (e) { console.error(e); }
+    else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; px = j.px || null; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음${px ? ' · 목록 가격도 이때 기준' : ''}`; } catch (e) { console.error(e); }
     renderList();
     if (F) open([h, recent[0], fav[0], 'BTC'].find((c) => list.some((v) => v[0] === c)));
     else if (!asked) open((list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);

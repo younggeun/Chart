@@ -12,6 +12,7 @@
 - `tools/screen_check.js` 화면 검사 (브라우저로 국내·선물 페이지를 눌러 봄, 시세는 지어낸 것, playwright 필요), `tools/volume_check.js` 거래량 배수 글자 검사, `tools/compare_check.js` 종목 비교 계산 검사, `tools/marks_check.js` SQZMOM·HH/HL·MACD 교차 계산 검사
 - `.github/workflows/check.yml` 위 검사를 브랜치에 올릴 때와 배포 전에 자동으로 돌림. 실패하면 배포하지 않음
 - `.github/workflows/data.yml` 시세를 받아 GitHub Pages에 배포. screener-claude의 Cloudflare Worker가 평일 16:20·17:40·20:30(마감 뒤에 이미 받았으면 종목은 건너뜀)과 화~토 07:20(미장 마감 뒤)에 부르고, GitHub 예약은 늦게 오는 예비. `docs/`를 고쳐 main에 올리면 배포만 함. 어느 쪽이든 `check.yml`을 통과해야 함
+- `wrangler.jsonc` 배포 전에 눌러 보는 테스트 주소용. Cloudflare Worker `chart`가 이 저장소에 연결돼 있고, 종목 데이터는 진짜 사이트의 것을 읽음. 장중 현재가와 5분·30분봉은 안 나옴
 
 이어서 작업할 때는 `HANDOFF.md`부터. 지금 상태, 남은 확인, 조심할 것이 있음
 

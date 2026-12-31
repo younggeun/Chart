@@ -88,6 +88,26 @@ ok('기댓값에 swing·volume·both가 다 있음', ['swing', 'volume', 'both']
   same('파일이 없으면 묶음도 없음', V.groups(null), []);
   const p = V.parse(d).stocks; same('목록 글자', ['000001', '000003', '000004'].map((c) => V.mark(p[c])), ['1위 · 눌림', '1위', '1위']);
 }
+// 목록 정렬과 바뀐 종목 표시
+{
+  const d = doc(), s = (tier, rank, flow) => ({tier, rank, lines: [], ...(flow ? {flow} : {})}), f = (state, top) => ({state, top});
+  d.stocks = {a: s('픽', 1), b: s('픽', 2, f('오늘 돌파', 98)), c: s('흐름', 1, f('뚫기 직전', 110)), e: s('흐름', 2, f('뚫기 직전', 103)), g: s('흐름', 3, f('뚫기 직전', 105)), h: s('관심', 1)};
+  const v = V.parse(d), px = {a: [100, 1], b: [100, 5], c: [100, -2], e: [100, 0], h: [100, 3]};
+  same('돌파선까지 %', ['a', 'b', 'c', 'g'].map((c) => { const q = V.away(v, c, px); return q && Math.round(q * 10) / 10; }), [null, -2, 10, null]);
+  const o = (how) => V.groups(v, how, px).map((g) => g[1].join(''));
+  same('기본순은 그대로', o(''), o()); same('기본순', o(''), ['ab', 'h', 'bceg', '', '']);
+  same('등락률순: 값이 없으면 뒤, 상태 순서는 그대로', o('pct'), ['ba', 'h', 'becg', '', '']);
+  same('돌파선 가까운 순: 지났어도 거리로, 모르면 뒤', o('gap'), ['ba', 'h', 'becg', '', '']);
+  same('넘기는 순서도 정렬을 따름', V.order(['h', 'b'], v, ['z'], 'pct', px), ['b', 'h', 'a', 'e', 'c', 'g', 'z']);
+  same('모르는 정렬은 기본순', o('?'), o(''));
+  const old = {a: ['픽', ''], b: ['관심', '뚫기 직전'], c: ['기준미달', '지지 중'], e: ['픽', '뚫기 직전'], g: ['기준미달', '']};
+  same('바뀐 것', [['a', '픽'], ['b', '픽'], ['b', '흐름'], ['c', '흐름'], ['e', '흐름'], ['g', '흐름'], ['h', '관심'], ['g', '기준미달']].map(([c, t]) => V.moved(old, v, c, t)), ['', '전: 관심', '전: 뚫기 직전', '전: 지지 중', '', '새로', '새로', '']);
+  same('견줄 것이 없으면 표시 없음', V.moved(null, v, 'h', '관심'), '');
+  const D = (date) => ({...v, date}), one = V.remember(null, D('2026-12-29')), two = V.remember(one, D('2026-12-30'));
+  same('처음 열면 견줄 것이 없음', [one.prev, one.cur.date], [null, '2026-12-29']); same('다음 파일이면 앞의 것과 견줌', [two.prev.date, two.cur.date, two.prev.s.b], ['2026-12-29', '2026-12-30', ['픽', '오늘 돌파']]);
+  same('같은 날 다시 열면 견주는 날은 그대로', V.remember(two, D('2026-12-30')).prev.date, '2026-12-29'); same('옛 파일이 오면 무시', V.remember(two, D('2026-12-28')), two);
+  same('저장이 망가졌으면 새로', [V.remember('x', D('2026-12-30')).prev, V.remember({cur: 1}, D('2026-12-30')).prev, V.remember({cur: {date: '2026-12-29'}}, D('2026-12-30')).prev], [null, null, null]);
+}
 // 밀어서 넘기는 순서
 {
   const d = doc(), s = (tier, rank) => ({tier, rank, lines: []}); d.stocks = {b: s('기준미달', 1), n: s('다음 순위', 1), p2: s('픽', 2), p1: s('픽', 1), w: s('관심', 1)};

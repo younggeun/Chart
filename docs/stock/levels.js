@@ -145,16 +145,35 @@
   };
   // 흐름 묶음 안을 상태별로 나눈다. 빈 상태는 뺌
   const flowParts = (doc, codes) => [...FSTATE, ETC].map((t) => [t, codes.filter((c) => (doc.stocks[c].flow ? doc.stocks[c].flow.state : ETC) === t)]).filter((x) => x[1].length);
-  const groups = (doc) => {
+  // px: {코드: [마지막 가격, 등락률]}. 돌파선까지 몇 % 남았는지, 이미 지났으면 음수, 모르면 null
+  const away = (doc, c, px) => { const s = doc && doc.stocks[c], q = s && s.flow, p = px && px[c]; return q && p && p[0] > 0 ? (q.top / p[0] - 1) * 100 : null; };
+  // how: '' 기본순, pct 등락률순, gap 돌파선 가까운 순. 값을 모르는 종목은 원래 순서로 맨 뒤
+  const arrange = (codes, how, doc, px) => {
+    const val = {pct: (c) => (px && px[c] ? -px[c][1] : null), gap: (c) => { const v = away(doc, c, px); return v === null ? null : Math.abs(v); }}[how]; if (!val) return codes;
+    return codes.map((c, i) => ({c, i, v: val(c) ?? Infinity})).sort((a, b) => (a.v === b.v ? a.i - b.i : a.v - b.v)).map((x) => x.c);
+  };
+  const groups = (doc, how, px) => {
     if (!doc) return [];
     const of = (t) => [t, Object.keys(doc.stocks).filter((c) => doc.stocks[c].tier === t).sort((a, b) => doc.stocks[a].rank - doc.stocks[b].rank)], [top, watch, ...rest] = TIER.map(of);
     // 지난 픽은 원래 등급과 별도로 한 번 더 모은다. 최근에 고른 것부터, 날짜를 모르면 뒤에
     const s = doc.stocks, day = (c) => (s[c].past ? s[c].past.date : ''), past = Object.keys(s).filter((c) => s[c].past || s[c].tier === HELD).sort((a, b) => (day(a) === day(b) ? (a < b ? -1 : 1) : day(a) > day(b) ? -1 : 1));
-    return [top, ...(past.length ? [[HELD, past]] : []), watch, ...flows(doc), ...rest];
+    return [top, ...(past.length ? [[HELD, past]] : []), watch, ...flows(doc), ...rest].map(([t, a]) => [t, t === FLOW ? flowParts(doc, arrange(a, how, doc, px)).flatMap((x) => x[1]) : arrange(a, how, doc, px)]);
+  };
+  // 이 기기에서 본 레벨 파일 두 개(prev 앞의 것, cur 지금 것)의 등급과 흐름 상태. 새 날짜가 오면 하나씩 밀린다
+  const remember = (old, doc) => {
+    const good = (q) => (q && typeof q.date === 'string' && q.s && typeof q.s === 'object' ? q : null), was = good(old && old.cur), prev = good(old && old.prev);
+    const cur = {date: doc.date, s: Object.fromEntries(Object.entries(doc.stocks).map(([c, s]) => [c, [s.tier, s.flow ? s.flow.state : '']]))};
+    return !was ? {prev: null, cur} : was.date > doc.date ? old : {prev: was.date === doc.date ? prev : was, cur};
+  };
+  // 그 묶음에서 앞의 파일과 달라진 점. 등급이 자주 오가는 기준미달·다음 순위에는 붙이지 않는다
+  const moved = (old, doc, c, tier) => {
+    if (!old || !(tier === FLOW || MAIN.includes(tier))) return '';
+    const s = doc.stocks[c], now = tier === FLOW ? (s.flow ? s.flow.state : '') : s.tier, was = Array.isArray(old[c]) ? old[c][tier === FLOW ? 1 : 0] : '';
+    return !now || now === was ? '' : was ? '전: ' + was : '새로';
   };
   const mark = (s, tier = s.tier) => [place(s, tier), s.setup === '셋업 없음' ? '' : s.setup].filter(Boolean).join(' · ');
   // 밀어서 넘기는 순서: 즐겨찾기 → 등급 묶음 → 시가총액 순. 두 군데 있는 종목은 앞의 자리만
-  const order = (fav, doc, top) => [...new Set([...fav, ...groups(doc).flatMap((g) => g[1]), ...top])];
+  const order = (fav, doc, top, how, px) => [...new Set([...arrange(fav, how, doc, px), ...groups(doc, how, px).flatMap((g) => g[1]), ...top])];
   // loop: 끝에서 처음으로, 처음에서 끝으로 이어짐
   const step = (codes, cur, d, loop) => { const i = codes.indexOf(cur), n = codes.length; return (i < 0 ? codes[0] : codes[loop && n > 1 ? (i + d + n) % n : i + d]) || null; };
 
@@ -195,6 +214,6 @@
     return [...side('support', '지지', all.filter((x) => round(x[0]) < c).reverse()), ...side('resistance', '저항', all.filter((x) => round(x[0]) > c))];
   };
 
-  const api = {parse, load, defaults, pick, shown, style, combine, spread, stale, title, trendHead, trendLines, trendSpan, flowHead, flowLines, flowMark, flowParts, behind, groups, mark, order, step, swings, merge, h4};
+  const api = {parse, load, md, defaults, pick, shown, style, combine, spread, stale, title, trendHead, trendLines, trendSpan, flowHead, flowLines, flowMark, flowParts, behind, away, arrange, groups, remember, moved, mark, order, step, swings, merge, h4};
   if (typeof module !== 'undefined') module.exports = api; else root.Levels = api;
 })(this);
