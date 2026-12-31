@@ -1,0 +1,8 @@
+{
+  // Cloudflare Worker "chart": 브랜치마다 테스트 주소를 만들어 배포 전에 눌러 보는 용도. 진짜 사이트는 GitHub Pages(data.yml)
+  "name": "chart",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./docs" },
+  "previews": {}
+}

@@ -296,6 +296,12 @@ def pack(path: Path, d: dict) -> None:
     path.write_bytes(gzip.compress(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0))
 
 
+def last_px(b: dict) -> list:
+    """목록에 보일 [마지막 가격, 앞 봉 대비 %]."""
+    c = b["c"]
+    return [c[-1], round((c[-1] / c[-2] - 1) * 100, 2) if len(c) > 1 and c[-2] else 0]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="docs/stock/data")
@@ -317,7 +323,7 @@ def main() -> None:
             pack(out / f"{s['code']}.json.gz", d)
             if h1["t"]:     # 크기가 커서 따로 두고 1시간봉을 누를 때만 받는다
                 pack(out / f"{s['code']}.h1.json.gz", h1)
-            ok[s["code"]] = d["d"]["c"][-1]
+            ok[s["code"]] = last_px(d["d"])
             if note:
                 notes.append((s["code"], s["type"], note))
         except Exception as e:  # noqa: BLE001
@@ -334,7 +340,7 @@ def main() -> None:
     items = [[s["code"], s["name"], "P" if s["suf"] == "KS" else "Q", 1 if s["type"] == "etf" else 0]
              for s in (todo if a.index else u) if (out / f"{s['code']}.json.gz").exists()]
     (out / "list.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "scope": "코스피200·코스닥150" if a.index else "", "items": items}, ensure_ascii=False, separators=(",", ":")))
+        {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "scope": "코스피200·코스닥150" if a.index else "", "items": items, "px": ok}, ensure_ascii=False, separators=(",", ":")))
     size = sum(f.stat().st_size for f in out.iterdir()) / 1e6
     print(f"저장 {len(ok)}/{len(todo)}  실패 {len(fails)} {fails[:5]}  빠진 것 있음 {len(notes)} {[n for n in notes if "정규장" not in n[2]][:12]} 정규장 {sorted(collections.Counter(re.sub("[^0-9]", "", n[2]) for n in notes if "정규장" in n[2]).items())}  {size:.0f}MB  {time.time() - t0:.0f}초")
     if len(ok) < len(todo) * 0.9:
