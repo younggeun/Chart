@@ -14,6 +14,13 @@ eq('월요일이 쉬는 날이면 그 주 첫날', D.index([20261218, 20261222, 
 eq('월봉에서 그은 점: 주봉', D.index([20261123, 20261130, 20261207], 'w', at(m, 'm', 1)), 2);
 eq('받은 봉보다 앞', [D.index(d, 'd', {t: 202611180000, r: 1440, p: 1}) < -10, D.index(i5, 'i5', at(d, 'd', 0)) < -500], [true, true]);
 eq('호가 단위', [1234.4, 3333, 12344, 33333, 104730, 234300, 1124300, 0.2].map(D.tick), [1234, 3335, 12340, 33350, 104700, 234500, 1124000, 1]);
+// 자석: x는 봉마다 bw, y는 가격 그대로 아래로
+const hi = [10, 12, 14, 30, 14, 12, 10, 11, 12], B = {h: hi, l: hi.map((v) => v - 8), o: hi.map((v) => v - 3), c: hi.map((v) => v - 5)}, mag = (bw, px, py) => { const m = D.magnet(B, bw, Math.max(0, Math.min(8, Math.round(px / bw))), (i) => i * bw, (v) => 100 - v, {x: px, y: py}); return m && [m.i, m.name, Math.round(m.d)]; };
+eq('옆 봉을 눌러도 꼭짓점에', mag(4, 20, 72), [3, '고점', 4]);
+eq('촘촘하면 꼭짓점만', D.magnet(B, 2, 5, (i) => i * 2, (v) => 100 - v, {x: 10, y: 88}).name, '고점');
+eq('벌어지면 고가·저가도', mag(12, 24, 86), [2, '고가', 0]); eq('시가', mag(20, 40, 89), [2, '시가', 0]);
+const path = Array.from({length: 61}, (_, i) => D.pull({x: 0, y: i / 2}, {x: 0, y: 0, d: i / 2}, 16).y), jump = Math.max(...path.slice(1).map((v, i) => v - path[i]));
+eq('끌 때 뛰지 않고, 가까우면 붙고, 멀면 풀림', [jump < 1.7, path[10], path[60], path.every((v, i) => !i || v >= path[i - 1])], [true, 0, 30, true]);
 const a = {x: 0, y: 0}, b = {x: 10, y: 10};
 eq('추세선은 늦은 점에서 오른쪽 끝까지', [D.ray(a, b, 100), D.ray(b, a, 100)], [[a, {x: 100, y: 100}], [a, {x: 100, y: 100}]]);
 eq('세로로 겹친 두 점', D.ray(a, {x: 0, y: 9}, 100), [a, {x: 0, y: 9}]);

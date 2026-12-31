@@ -138,7 +138,7 @@
     }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save(KEY + '.set', S);
-    B = D[tf]; cross = null; compute(); if (pen.code !== D.code) Object.assign(pen, {code: D.code, tool: '', first: null, sel: -1, live: null}); penUI(); home(); panel(); head(); renderList();
+    B = D[tf]; cross = null; compute(); if (pen.code !== D.code) Object.assign(pen, {code: D.code, tool: '', first: null, sel: -1, live: null, hook: null}); penUI(); home(); panel(); head(); renderList();
     if (F) F.watch(d, tf);
     cmpLoad();
     warm();
@@ -229,7 +229,7 @@
 
   // ---------- 내 선 ----------
   // 그은 선은 그 기기에만 남는다. pen: 긋는 중의 상태. code가 다른 종목(옆 종목 미리보기)에는 고른 표시를 그리지 않는다
-  const PEN = window.Draw, mine = PEN.store(KEY + '.draw'), pen = {on: false, code: '', tool: '', first: null, sel: -1, live: null, c: +load(KEY + '.pencol', '0') || 0, magnet: load(KEY + '.magnet', 'on') === 'on'};
+  const PEN = window.Draw, mine = PEN.store(KEY + '.draw'), pen = {on: false, code: '', tool: '', first: null, sel: -1, live: null, hook: null, c: +load(KEY + '.pencol', '0') || 0, magnet: load(KEY + '.magnet', 'on') === 'on'};
   const own = (code) => mine.of(code).map((q, i) => (pen.live && pen.code === code && i === pen.sel ? pen.live : q));
   const spot = (q) => ({x: x(PEN.index(B.t, S.tf, q)), y: Y.y(q.p)}), shape = (q) => ({k: q.k, a: spot(q.a), b: q.b && spot(q.b)});
   const span2 = (q) => {   // 가격 범위의 글자
@@ -552,6 +552,10 @@
     g.font = '600 11px ' + css.font; g.textAlign = 'center';
     for (const q of said) { g.fillStyle = q.col; g.fillRect(q.x - q.w / 2 - 5, q.y - 8, q.w + 10, 16); g.fillStyle = '#fff'; g.fillText(q.t, q.x, q.y + 0.5); }
     for (const s of drawnBy) if (s.on) for (const q of s.k === 'h' ? [{x: pw / 2, y: s.a.y}] : [s.a, s.b]) { g.beginPath(); g.arc(q.x, q.y, 6.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2.4; g.strokeStyle = s.col; g.stroke(); }
+    if (pen.on && pen.hook && pen.code === I.code) {   // 자석이 붙은 자리
+      const q = spot(pen.hook.t), up = /고|시/.test(pen.hook.name), w = g.measureText(pen.hook.name).width + 10, hx = Math.max(w / 2 + 2, Math.min(pw - w / 2 - 2, q.x)), hy = Math.max(10, Math.min(mh - 10, q.y + (up ? -20 : 20)));
+      g.strokeStyle = css.fg; g.lineWidth = 1.6; g.beginPath(); g.arc(q.x, q.y, 9.5, 0, 7); g.stroke(); g.fillStyle = css.fg; g.fillRect(hx - w / 2, hy - 8, w, 16); g.fillStyle = css.bg; g.fillText(pen.hook.name, hx, hy + 0.5);
+    }
     g.lineWidth = 1; g.textAlign = 'left';
     // 캔들·선·라벨까지 보관한다. 십자선은 아래의 변하는 부분만 다시 그린다.
     if (backdrop.width !== cv.width || backdrop.height !== cv.height) { backdrop.width = cv.width; backdrop.height = cv.height; }
@@ -688,10 +692,16 @@
   };
   // 선 긋기: 도구를 고르고 톡 누르면 점이 찍힌다. 끌면 평소처럼 차트가 움직이고, 고른 선을 끌면 선이 움직인다
   const money = (p) => (F ? Math.max(10 ** -D.dec, +p.toFixed(D.dec)) : PEN.tick(p));
-  const snap = (p) => {   // 누른 자리의 봉과 가격. 자석이면 가까운 시가·고가·저가·종가에 붙인다
-    const i = iAt(p.x), py = Math.max(0, Math.min(L.mh, p.y)), near = pen.magnet ? [B.h[i], B.l[i], B.o[i], B.c[i]].map((v) => [Math.abs(Y.y(v) - py), v]).sort((a, b) => a[0] - b[0])[0] : null;
-    return PEN.point(B.t, S.tf, i, near && near[0] < 24 ? near[1] : money(Y.p(py)));
+  // 누른 자리의 봉과 가격. 톡 눌렀을 때는 붙거나 안 붙거나, 끄는 동안(soft)에는 서서히 끌린다. 붙은 곳은 pen.hook에 남겨 보여 준다
+  const snap = (p, touch, soft) => {
+    const q = {x: p.x, y: Math.max(0, Math.min(L.mh, p.y))}, free = (z) => PEN.point(B.t, S.tf, iAt(z.x), money(Y.p(z.y))), reach = touch ? 16 : 10;
+    const m = pen.magnet && PEN.magnet(B, view.bw, iAt(q.x), x, Y.y, q); pen.hook = null;
+    if (!m || m.d >= reach) return free(q);
+    const z = PEN.pull(q, m, reach); if (soft && !z.held) return free(z);
+    pen.hook = {t: PEN.point(B.t, S.tf, m.i, m.p), name: m.name}; return PEN.point(B.t, S.tf, m.i, m.p);
   };
+  let hookOff = 0;
+  const showHook = (h) => { clearTimeout(hookOff); pen.hook = h; if (h) { draw(); hookOff = setTimeout(() => { pen.hook = null; if (B && view) draw(); }, 1200); } };
   const penUI = () => {
     const all = D ? mine.of(D.code) : [], q = all[pen.sel];
     document.body.classList.toggle('pen', pen.on); $('#pen').setAttribute('aria-pressed', pen.on); $('#penbar').hidden = !pen.on; $('#pentools').hidden = !!q; $('#penedit').hidden = !q;
@@ -701,13 +711,13 @@
     const h = $('#penhint'); h.hidden = !pen.on;
     h.textContent = q ? (q.k === 'r' ? '끌어서 옮기세요' : '끌어서 옮기거나 색을 바꾸세요') : !pen.tool ? (all.length ? '도구를 고르거나, 그은 선을 누르세요' : '아래에서 도구를 고르세요') : pen.tool === 'h' ? '선을 그을 가격을 누르세요' : pen.first ? '둘째 점을 누르세요' : '첫 점을 누르세요';
   };
-  const penSet = (o) => { Object.assign(pen, {code: D ? D.code : '', first: null, live: null}, o); penUI(); if (B && view) draw(); };
+  const penSet = (o) => { Object.assign(pen, {code: D ? D.code : '', first: null, live: null, hook: null}, o); penUI(); if (B && view) draw(); };
   const penSave = (v, sel) => { const ok = mine.set(D.code, v); penSet({tool: '', sel}); if (!ok) note('저장이 막힌 브라우저라 새로고침하면 사라져요.'); };
   const penAdd = (q) => { const all = mine.of(D.code); penSave([...all, {...q, c: pen.c}], all.length); };
-  const penTap = (p) => {
+  const penTap = (p, touch) => {
     if (p.x > L.pw || p.y > L.mh) return;
     if (pen.tool) {
-      const q = snap(p), k = pen.tool; if (k === 'h') penAdd({k, a: q}); else if (!pen.first) penSet({first: q}); else if (q.t !== pen.first.t || q.p !== pen.first.p) penAdd({k, a: pen.first, b: q}); return;
+      const q = snap(p, touch), k = pen.tool, hook = pen.hook; if (k === 'h') penAdd({k, a: q}); else if (!pen.first) penSet({first: q}); else if (q.t !== pen.first.t || q.p !== pen.first.p) penAdd({k, a: pen.first, b: q}); showHook(hook); return;
     }
     let best = -1, bd = 18; mine.of(D.code).forEach((q, i) => { const d = PEN.away(p, shape(q), L.pw); if (d < bd) { bd = d; best = i; } }); penSet({sel: best});
   };
@@ -715,12 +725,12 @@
     const q = pen.sel >= 0 && mine.of(D.code)[pen.sel]; if (!q) return null;
     const s = shape(q), d = (z) => Math.hypot(z.x - p.x, z.y - p.y), tol = touch ? 24 : 12;
     const part = q.k === 'h' ? 'a' : ['a', 'b'].sort((m, n) => d(s[m]) - d(s[n]))[0];
-    return q.k !== 'h' && d(s[part]) < tol ? {own: part, q, s, p} : PEN.away(p, s, L.pw) < tol ? {own: q.k === 'h' ? 'a' : 'all', q, s, p} : null;
+    return q.k !== 'h' && d(s[part]) < tol ? {own: part, q, s, p, touch} : PEN.away(p, s, L.pw) < tol ? {own: q.k === 'h' ? 'a' : 'all', q, s, p, touch} : null;
   };
   const penMove = (p) => {
     const {own: part, q, s, p: p0} = drag, dx = p.x - p0.x, dy = p.y - p0.y;
     if (!moved && Math.hypot(dx, dy) < 5) return; moved = true;
-    if (part !== 'all') pen.live = {...q, [part]: snap({x: q.k === 'h' ? p.x : s[part].x + dx, y: s[part].y + dy})};
+    if (part !== 'all') pen.live = {...q, [part]: snap({x: q.k === 'h' ? p.x : s[part].x + dx, y: s[part].y + dy}, drag.touch, true)};
     else {
       const ia = PEN.index(B.t, S.tf, q.a), ib = PEN.index(B.t, S.tf, q.b), lo = Math.min(ia, ib), hi = Math.max(ia, ib);
       const di = lo < 0 ? 0 : Math.max(-lo, Math.min(B.t.length - 1 - hi, Math.round(dx / view.bw)));   // 받아 둔 봉보다 앞에 걸친 선은 위아래로만
@@ -740,7 +750,7 @@
   cv.addEventListener('pointerdown', (e) => {
     if (!B) return;
     const p = at(e); pts.set(e.pointerId, p); cv.setPointerCapture(e.pointerId); clearTimeout(hold); moved = false;
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; if (pen.live) { pen.live = null; draw(); } return; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; if (pen.live) { pen.live = pen.hook = null; draw(); } return; }
     if (pts.size > 2) return;
     if (onAxis(p)) {   // 가격축: 위로 끌면 확대, 아래로 끌면 축소, 두 번 누르면 원래대로
       const now = Date.now(); cross = null;
@@ -775,8 +785,8 @@
     clearTimeout(hold);
     if (pinch) { if (pts.size < 2) pinch = null; drag = null; const r = [...pts.values()][0]; if (r) { drag = {pan: true, x: r.x, y: r.y, off: view.off, yo: view.yo}; moved = true; } return; }
     if (drag && drag.own) {
-      if (pen.live && e.type === 'pointerup') penSave(own(D.code), pen.sel); else pen.live = null;
-    } else if (pen.on && drag && drag.pan && !moved && e.type === 'pointerup') { cross = null; penTap(at(e)); }
+      if (pen.live && e.type === 'pointerup') { const hook = pen.hook; penSave(own(D.code), pen.sel); showHook(hook); } else { pen.live = null; pen.hook = null; }
+    } else if (pen.on && drag && drag.pan && !moved && e.type === 'pointerup') { cross = null; penTap(at(e), e.pointerType !== 'mouse'); }
     else if (drag && drag.k) {
       if (I.fib.manual) { manual[fibKey()] = {a: {t: B.t[I.fib.a.i], top: I.fib.a.top}, b: {t: B.t[I.fib.b.i], top: I.fib.b.top}}; save(KEY + '.fib', manual); setFib(); }
     } else if (drag && drag.pan && !moved && e.type === 'pointerup' && e.pointerType !== 'mouse') cross = null;

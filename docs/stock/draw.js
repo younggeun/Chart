@@ -23,6 +23,23 @@
   // 국내 주식 호가 단위
   const tick = (p) => { const u = p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; return Math.max(1, Math.round(p / u) * u); };
 
+  /* 자석: 누른 자리 p에서 가장 끌리는 봉의 가격 {i, p, name, x, y, d}. d는 끌림을 셈한 거리라 작을수록 가깝다.
+     양옆 세 봉보다 높거나 낮은 꼭짓점은 멀리서도 끌고, 그냥 고가·저가와 시가·종가는 봉이 넓게 벌어졌을 때만 가까이서 끈다.
+     촘촘한 차트에서 아무 데나 달라붙지 않게 하려는 것 */
+  const magnet = (B, bw, at, xOf, yOf, p) => {
+    const n = B.h.length, wide = Math.max(1, Math.ceil(28 / bw)), out = [], top = (i) => { for (let k = Math.max(0, i - 3); k <= Math.min(n - 1, i + 3); k++) if (B.h[k] > B.h[i]) return false; return true; }, low = (i) => { for (let k = Math.max(0, i - 3); k <= Math.min(n - 1, i + 3); k++) if (B.l[k] < B.l[i]) return false; return true; };
+    const add = (i, v, name, w) => { const px = xOf(i), py = yOf(v); out.push({i, p: v, name, x: px, y: py, d: Math.hypot((px - p.x) * 0.8, py - p.y) * w}); };
+    for (let i = Math.max(0, at - wide); i <= Math.min(n - 1, at + wide); i++) {
+      const t = top(i), b = low(i);
+      if (t) add(i, B.h[i], '고점', 0.6); else if (bw >= 5) add(i, B.h[i], '고가', 1.1);
+      if (b) add(i, B.l[i], '저점', 0.6); else if (bw >= 5) add(i, B.l[i], '저가', 1.1);
+      if (bw >= 9) { add(i, B.o[i], '시가', 1.5); add(i, B.c[i], '종가', 1.5); }
+    }
+    return out.reduce((m, q) => (!m || q.d < m.d ? q : m), null);
+  };
+  // 끄는 동안의 자석: 안쪽(core)에서는 붙고, 바깥쪽(reach)까지는 거리만큼 서서히 풀린다. 뛰지 않는다
+  const pull = (p, m, reach) => { const core = reach * 0.45, k = m.d <= core ? 0 : Math.min(1, (m.d - core) / (reach - core)); return {x: m.x + (p.x - m.x) * k, y: m.y + (p.y - m.y) * k, held: !k}; };
+
   // 점과 선분 사이 거리
   const dist = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy); };
   // 추세선의 오른쪽 끝: 늦은 점에서 화면 끝까지 잇는다
@@ -52,5 +69,5 @@
       can: (code) => who === code && past.length > 0,
     };
   };
-  window.Draw = {MAX, COLORS, LEN, norm, index, point, tick, dist, ray, away, store};
+  window.Draw = {MAX, COLORS, LEN, norm, index, point, tick, magnet, pull, dist, ray, away, store};
 })();
