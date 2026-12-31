@@ -55,7 +55,7 @@ header button,#bar button{touch-action:pan-y}
 .tfs button{flex:1;height:38px;border-radius:9px;color:var(--mut);font-weight:600}
 .tfs button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 /* 선 긋기: 켜면 맨 아래 봉 줄 자리에 같은 높이로 나온다 */
-body.pen .tfs,body.pen #ind{display:none}
+body.pen .tfs,body.pen #ind,body.pen #refib{display:none}
 #penbar{flex:1;display:flex;gap:4px;height:46px;min-width:0}
 #pentools,#penedit{flex:1;display:flex;gap:2px;min-width:0}
 #penbar button{display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;padding:0 5px;border-radius:9px;color:var(--mut);font-size:10.5px;line-height:13px;font-weight:600;white-space:nowrap}

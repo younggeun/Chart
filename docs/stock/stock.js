@@ -709,6 +709,7 @@
     for (const b of $$('[data-pen]')) b.setAttribute('aria-pressed', pen.tool === b.dataset.pen);
     $('#magnet').setAttribute('aria-pressed', pen.magnet); $('#penundo').disabled = !(D && (pen.first || mine.can(D.code)));
     $('#pencol').style.visibility = q && q.k === 'r' ? 'hidden' : ''; if (q) for (const b of $$('[data-col]')) b.setAttribute('aria-pressed', +b.dataset.col === (q.c | 0));
+    $('#penall').hidden = !pen.on || !all.length;
     const h = $('#penhint'); h.hidden = !pen.on;
     h.textContent = q ? (q.k === 'r' ? '끌어서 옮기세요' : '끌어서 옮기거나 색을 바꾸세요') : !pen.tool ? (all.length ? '도구를 고르거나, 그은 선을 누르세요' : '아래에서 도구를 고르세요') : pen.tool === 'h' ? '선을 그을 가격을 누르세요' : pen.first ? '둘째 점을 누르세요' : '첫 점을 누르세요';
   };
@@ -747,6 +748,7 @@
   $$('[data-col]').forEach((b) => { b.onclick = () => { pen.c = +b.dataset.col; save(KEY + '.pencol', String(pen.c)); penSave(mine.of(D.code).map((q, i) => (i === pen.sel ? {...q, c: pen.c} : q)), pen.sel); }; });
   $('#magnet').onclick = () => { pen.magnet = !pen.magnet; save(KEY + '.magnet', pen.magnet ? 'on' : 'off'); penUI(); };
   $('#pendel').onclick = () => penSave(mine.of(D.code).filter((q, i) => i !== pen.sel), -1);
+  $('#penall').onclick = () => { const n = mine.of(D.code).length; penSave([], -1); note(`이 종목에 그은 ${n}개를 지웠어요. 되돌리기로 살릴 수 있어요.`); };
   $('#penundo').onclick = () => { if (!pen.first) mine.undo(D.code); penSet({sel: -1}); };
   cv.addEventListener('pointerdown', (e) => {
     if (!B) return;

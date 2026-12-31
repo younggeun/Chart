@@ -248,6 +248,14 @@ const TESTS = [
     const b = await p.locator('#cv').boundingBox(); let hit = false; for (let y = 60; y < b.height * 0.8 && !hit; y += 14) { await p.touchscreen.tap(b.x + 120, b.y + y); hit = await p.isVisible('#penedit'); } ok('저장된 선을 고름', hit);
     await p.click('#pendel'); ok('지움', await p.evaluate(() => localStorage.getItem('stock.draw')) === '{}'); await p.click('#penundo'); ok('지운 것 되돌리기', await p.evaluate(() => localStorage.getItem('stock.draw').includes('78000')));
   }],
+  ['그은 것 모두 삭제', SMALL, HOME + '437730', async ({p, ok, tf}) => {
+    const q = (v) => ({k: 'h', a: {t: 202612210000, r: 1440, p: v}, c: 0}), all = () => p.evaluate(() => { const v = JSON.parse(localStorage.getItem('stock.draw') || '{}'); return [(v['437730'] || []).length, (v['005930'] || []).length]; });
+    await p.evaluate((v) => localStorage.setItem('stock.draw', JSON.stringify(v)), {'437730': [q(78000), q(80000), q(82000)], '005930': [q(170000)]}); await p.reload(); await p.waitForTimeout(800); await tf('d');
+    ok('끄면 안 보임', await p.isHidden('#penall')); await p.click('#pen'); await p.evaluate(() => { document.getElementById('home').hidden = false; });
+    ok('좁은 폰에서도 안 넘침', await p.evaluate(() => [...document.querySelectorAll('.tools button')].filter((b) => b.offsetWidth).every((b) => b.getBoundingClientRect().left >= 0)));
+    await p.click('#penall'); ok('이 종목만 지움', String(await all()) === '0,1', await all()); ok('지운 뒤 단추 숨김', await p.isHidden('#penall')); ok('알림', /3개를 지웠어요/.test(await p.innerText('#msg')));
+    await p.click('#penundo'); ok('되돌리기', String(await all()) === '3,1' && await p.isVisible('#penall'), await all());
+  }],
   ['가로선 자석', PHONE, HOME + '437730', async ({p, ok, tf}) => {
     await tf('d'); await p.click('#pen'); const b = await p.locator('#cv').boundingBox(), all = () => p.evaluate(() => JSON.parse(localStorage.getItem('stock.draw') || '{}')['437730'] || []), seen = [];
     for (let y = 50; y < b.height * 0.5; y += 12) { await p.click('[data-pen=h]'); await p.touchscreen.tap(b.x + 40, b.y + y); await p.waitForTimeout(60); seen.push((await all())[0].a); await p.click('#pendel'); }
