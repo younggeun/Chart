@@ -748,7 +748,7 @@
   $$('[data-col]').forEach((b) => { b.onclick = () => { pen.c = +b.dataset.col; save(KEY + '.pencol', String(pen.c)); penSave(mine.of(D.code).map((q, i) => (i === pen.sel ? {...q, c: pen.c} : q)), pen.sel); }; });
   $('#magnet').onclick = () => { pen.magnet = !pen.magnet; save(KEY + '.magnet', pen.magnet ? 'on' : 'off'); penUI(); };
   $('#pendel').onclick = () => penSave(mine.of(D.code).filter((q, i) => i !== pen.sel), -1);
-  $('#penall').onclick = () => { const n = mine.of(D.code).length; penSave([], -1); note(`이 종목에 그은 ${n}개를 지웠어요. 되돌리기로 살릴 수 있어요.`); };
+  $('#penall').onclick = () => { const n = mine.of(D.code).length; penSave([], -1); note(`${n}개를 지웠어요. 되돌리기로 살릴 수 있어요.`); };
   $('#penundo').onclick = () => { if (!pen.first) mine.undo(D.code); penSet({sel: -1}); };
   cv.addEventListener('pointerdown', (e) => {
     if (!B) return;
