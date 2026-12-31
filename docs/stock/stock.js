@@ -32,10 +32,8 @@
   const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'cmp1', 'cmp2', 'cmp3', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
-  // 브랜치별 테스트 주소(workers.dev)에는 종목 데이터가 없어 진짜 사이트의 것을 읽는다
-  const HOST = /\.workers\.dev$/.test(location.hostname) ? 'https://younggeun.github.io/Chart/stock/' : '';
   const fetchJson = async (url) => {
-    const r = await fetch(HOST + url, {cache: 'no-cache'});
+    const r = await fetch(url, {cache: 'no-cache'});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const buf = new Uint8Array(await r.arrayBuffer());
     if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
