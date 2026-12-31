@@ -248,6 +248,12 @@ const TESTS = [
     const b = await p.locator('#cv').boundingBox(); let hit = false; for (let y = 60; y < b.height * 0.8 && !hit; y += 14) { await p.touchscreen.tap(b.x + 120, b.y + y); hit = await p.isVisible('#penedit'); } ok('저장된 선을 고름', hit);
     await p.click('#pendel'); ok('지움', await p.evaluate(() => localStorage.getItem('stock.draw')) === '{}'); await p.click('#penundo'); ok('지운 것 되돌리기', await p.evaluate(() => localStorage.getItem('stock.draw').includes('78000')));
   }],
+  ['가로선 자석', PHONE, HOME + '437730', async ({p, ok, tf}) => {
+    await tf('d'); await p.click('#pen'); const b = await p.locator('#cv').boundingBox(), all = () => p.evaluate(() => JSON.parse(localStorage.getItem('stock.draw') || '{}')['437730'] || []), seen = [];
+    for (let y = 50; y < b.height * 0.5; y += 12) { await p.click('[data-pen=h]'); await p.touchscreen.tap(b.x + 40, b.y + y); await p.waitForTimeout(60); seen.push((await all())[0].a); await p.click('#pendel'); }
+    await p.click('#magnet'); await p.click('[data-pen=h]'); await p.touchscreen.tap(b.x + 40, b.y + 50); await p.waitForTimeout(60); const free = (await all())[0].a;
+    ok('기준점이 좌우로 옮겨짐', new Set(seen.map((q) => q.t)).size > 1 && seen.some((q) => q.t > free.t), {free, seen}); ok('자석을 끄면 누른 봉 그대로', free.t < Math.max(...seen.map((q) => q.t)));
+  }],
   ['선 긋기 PC', PC, HOME + '437730', async ({p, ok, tf}) => {
     await tf('d'); await p.click('#pen'); await p.click('[data-pen=t]'); const b = await p.locator('#cv').boundingBox(), n = () => p.evaluate(() => (JSON.parse(localStorage.getItem('stock.draw') || '{}')['437730'] || []).length);
     await p.mouse.click(b.x + 300, b.y + 250); await p.mouse.move(b.x + 420, b.y + 200, {steps: 4}); await p.mouse.click(b.x + 500, b.y + 180); ok('그어짐', await n() === 1); await p.keyboard.press('Delete'); ok('지우기 키', await n() === 0);

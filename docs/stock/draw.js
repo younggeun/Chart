@@ -37,6 +37,21 @@
     }
     return out.reduce((m, q) => (!m || q.d < m.d ? q : m), null);
   };
+  /* 가로선의 자석: 가로선은 높이만 맞으면 되니 보이는 봉(from~to) 전부에서 고점·저점을 찾는다.
+     양옆으로 더 많은 봉을 이긴 꼭짓점일수록 멀리서 끌고, 높이가 비슷하면 손가락에 가까운 쪽이 이긴다 */
+  const level = (B, from, to, xOf, yOf, p, W) => {
+    const n = B.h.length; let best = null;
+    const rank = (a, i, s) => {   // 양옆에서 몇 봉까지 이기는지. 아직 오른쪽이 덜 찬 최근 봉은 약하게 친다
+      let l = 0, r = 0; while (l < 20 && i - l > 0 && (a[i - l - 1] - a[i]) * s <= 0) l++; while (r < 20 && i + r < n - 1 && (a[i + r + 1] - a[i]) * s <= 0) r++;
+      return Math.min(i - l === 0 ? Math.max(l, 8) : l, i + r === n - 1 ? Math.max(r, 8) : r);
+    };
+    for (let i = Math.max(0, from); i <= Math.min(n - 1, to); i++) for (const [a, s, name] of [[B.h, 1, '고점'], [B.l, -1, '저점']]) {
+      const y = yOf(a[i]), x = xOf(i), dy = Math.abs(y - p.y); if (dy > 24 || x < 0 || x > W) continue;
+      const k = rank(a, i, s); if (k < 6) continue;
+      const d = dy * (2.4 - Math.min(20, k) * 0.07) + 4 * Math.abs(x - p.x) / W; if (!best || d < best.d) best = {i, p: a[i], name, x, y, d};
+    }
+    return best;
+  };
   // 끄는 동안의 자석: 안쪽(core)에서는 붙고, 바깥쪽(reach)까지는 거리만큼 서서히 풀린다. 뛰지 않는다
   const pull = (p, m, reach) => { const core = reach * 0.45, k = m.d <= core ? 0 : Math.min(1, (m.d - core) / (reach - core)); return {x: m.x + (p.x - m.x) * k, y: m.y + (p.y - m.y) * k, held: !k}; };
 
@@ -69,5 +84,5 @@
       can: (code) => who === code && past.length > 0,
     };
   };
-  window.Draw = {MAX, COLORS, LEN, norm, index, point, tick, magnet, pull, dist, ray, away, store};
+  window.Draw = {MAX, COLORS, LEN, norm, index, point, tick, magnet, level, pull, dist, ray, away, store};
 })();

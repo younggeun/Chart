@@ -551,7 +551,7 @@
     // 가격 범위의 글자와 고른 선의 손잡이
     g.font = '600 11px ' + css.font; g.textAlign = 'center';
     for (const q of said) { g.fillStyle = q.col; g.fillRect(q.x - q.w / 2 - 5, q.y - 8, q.w + 10, 16); g.fillStyle = '#fff'; g.fillText(q.t, q.x, q.y + 0.5); }
-    for (const s of drawnBy) if (s.on) for (const q of s.k === 'h' ? [{x: pw / 2, y: s.a.y}] : [s.a, s.b]) { g.beginPath(); g.arc(q.x, q.y, 6.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2.4; g.strokeStyle = s.col; g.stroke(); }
+    for (const s of drawnBy) if (s.on) for (const q of s.k === 'h' ? [s.a.x >= 0 && s.a.x <= pw ? s.a : {x: pw / 2, y: s.a.y}] : [s.a, s.b]) { g.beginPath(); g.arc(q.x, q.y, 6.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2.4; g.strokeStyle = s.col; g.stroke(); }
     if (pen.on && pen.hook && pen.code === I.code) {   // 자석이 붙은 자리
       const q = spot(pen.hook.t), up = /고|시/.test(pen.hook.name), w = g.measureText(pen.hook.name).width + 10, hx = Math.max(w / 2 + 2, Math.min(pw - w / 2 - 2, q.x)), hy = Math.max(10, Math.min(mh - 10, q.y + (up ? -20 : 20)));
       g.strokeStyle = css.fg; g.lineWidth = 1.6; g.beginPath(); g.arc(q.x, q.y, 9.5, 0, 7); g.stroke(); g.fillStyle = css.fg; g.fillRect(hx - w / 2, hy - 8, w, 16); g.fillStyle = css.bg; g.fillText(pen.hook.name, hx, hy + 0.5);
@@ -693,11 +693,12 @@
   // 선 긋기: 도구를 고르고 톡 누르면 점이 찍힌다. 끌면 평소처럼 차트가 움직이고, 고른 선을 끌면 선이 움직인다
   const money = (p) => (F ? Math.max(10 ** -D.dec, +p.toFixed(D.dec)) : PEN.tick(p));
   // 누른 자리의 봉과 가격. 톡 눌렀을 때는 붙거나 안 붙거나, 끄는 동안(soft)에는 서서히 끌린다. 붙은 곳은 pen.hook에 남겨 보여 준다
-  const snap = (p, touch, soft) => {
+  // 가로선(flat)은 높이가 맞는 고점·저점이면 멀리 있는 봉이라도 기준점을 그 봉으로 옮긴다
+  const snap = (p, touch, soft, flat) => {
     const q = {x: p.x, y: Math.max(0, Math.min(L.mh, p.y))}, free = (z) => PEN.point(B.t, S.tf, iAt(z.x), money(Y.p(z.y))), reach = touch ? 16 : 10;
-    const m = pen.magnet && PEN.magnet(B, view.bw, iAt(q.x), x, Y.y, q); pen.hook = null;
+    const near = pen.magnet && PEN.magnet(B, view.bw, iAt(q.x), x, Y.y, q), far = pen.magnet && flat && PEN.level(B, iAt(0), iAt(L.pw), x, Y.y, q, L.pw), m = far && !(near && Math.abs(near.y - q.y) < Math.abs(far.y - q.y)) ? far : near; pen.hook = null;
     if (!m || m.d >= reach) return free(q);
-    const z = PEN.pull(q, m, reach); if (soft && !z.held) return free(z);
+    const z = PEN.pull(q, m, reach); if (soft && !z.held) return free(flat ? {x: q.x, y: z.y} : z);
     pen.hook = {t: PEN.point(B.t, S.tf, m.i, m.p), name: m.name}; return PEN.point(B.t, S.tf, m.i, m.p);
   };
   let hookOff = 0;
@@ -717,7 +718,7 @@
   const penTap = (p, touch) => {
     if (p.x > L.pw || p.y > L.mh) return;
     if (pen.tool) {
-      const q = snap(p, touch), k = pen.tool, hook = pen.hook; if (k === 'h') penAdd({k, a: q}); else if (!pen.first) penSet({first: q}); else if (q.t !== pen.first.t || q.p !== pen.first.p) penAdd({k, a: pen.first, b: q}); showHook(hook); return;
+      const q = snap(p, touch, false, pen.tool === 'h'), k = pen.tool, hook = pen.hook; if (k === 'h') penAdd({k, a: q}); else if (!pen.first) penSet({first: q}); else if (q.t !== pen.first.t || q.p !== pen.first.p) penAdd({k, a: pen.first, b: q}); showHook(hook); return;
     }
     let best = -1, bd = 18; mine.of(D.code).forEach((q, i) => { const d = PEN.away(p, shape(q), L.pw); if (d < bd) { bd = d; best = i; } }); penSet({sel: best});
   };
@@ -730,7 +731,7 @@
   const penMove = (p) => {
     const {own: part, q, s, p: p0} = drag, dx = p.x - p0.x, dy = p.y - p0.y;
     if (!moved && Math.hypot(dx, dy) < 5) return; moved = true;
-    if (part !== 'all') pen.live = {...q, [part]: snap({x: q.k === 'h' ? p.x : s[part].x + dx, y: s[part].y + dy}, drag.touch, true)};
+    if (part !== 'all') pen.live = {...q, [part]: snap({x: q.k === 'h' ? p.x : s[part].x + dx, y: s[part].y + dy}, drag.touch, true, q.k === 'h')};
     else {
       const ia = PEN.index(B.t, S.tf, q.a), ib = PEN.index(B.t, S.tf, q.b), lo = Math.min(ia, ib), hi = Math.max(ia, ib);
       const di = lo < 0 ? 0 : Math.max(-lo, Math.min(B.t.length - 1 - hi, Math.round(dx / view.bw)));   // 받아 둔 봉보다 앞에 걸친 선은 위아래로만
