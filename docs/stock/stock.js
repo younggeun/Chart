@@ -198,7 +198,7 @@
     add('최고가 대비 '); add(pct((p / top - 1) * 100), 1);
     $('#cv').setAttribute('aria-label', `${D.name} 캔들 차트. ${box.textContent}`);
   };
-  let legendState = null;
+  let legendState = null, fonts = 0;
   const legend = () => {
     const i = cross ? cross.i : B.c.length - 1, prev = i ? B.c[i - 1] : B.o[i], ch = (B.c[i] / prev - 1) * 100;
     const key = [i, W, H, maOn().join(','), css.fg, css.font].join('|');
@@ -934,7 +934,7 @@
     };
     // 머무는 동안 양옆 화면을 미리 그려 둔다. 설정·크기·밝기가 바뀌었거나 1분이 지났으면 다시 그린다
     const kept = new Map();
-    const mark = (code) => JSON.stringify([code, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state()]);
+    const mark = (code) => JSON.stringify([code, fonts, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state()]);
     const fresh = (code) => { const k = kept.get(code); return !!k && k.key === mark(code) && Date.now() - k.at < 60000; };
     const forget = (code) => { const k = kept.get(code); if (k) { kept.delete(code); drop(k); } };
     const keep = (code) => { if (fresh(code)) return; forget(code); const k = {code, els: [], key: mark(code), at: Date.now()}; if (real(k)) kept.set(code, k); };
@@ -1065,6 +1065,8 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', theme);
   addEventListener('hashchange', () => { const c = location.hash.slice(1); if (c && (!D || c !== D.code) && (!F || list.some((v) => v[0] === c))) open(c); });
   theme(); applyFull(); panel();
+  // 글꼴은 쓰는 글자만 나중에 온다. 캔버스는 저절로 안 바뀌니 도착하면 다시 그린다
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { fonts++; legendState = null; if (D && B && view) { if ($('#home').hidden) home(); else draw(); } });
   if (LV) LV.load().then((x) => { levels = x; if (x) { const m = LV.remember(load(KEY + '.seen', null), x); save(KEY + '.seen', m); seen = m.prev; } renderList(); if (D && B) { head(); draw(); warm(); } });   // 차트는 기다리지 않고 먼저 그린다
   (async () => {
     const h = location.hash.slice(1), known = !F && (/^[0-9A-Z]{6}$/.test(h) ? h : recent[0] || fav[0]);

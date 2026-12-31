@@ -5,6 +5,7 @@
 - `docs/index.html` 페이지 (계산과 차트). 같은 이름의 Claude 아티팩트에서 출발했고, 비교 표·채널 위치·비트코인 곡선 채널은 여기에만 있음
 - `docs/overview.js` 여덟 종목 한눈에 비교 (채널 위치와 변화)
 - `docs/runtime.js`, `docs/theme.css` 아티팩트가 주던 기능과 색을 대신하는 부분
+- `docs/vendor/pretendard/` 글꼴 프리텐다드 1.3.9 (OFL). 글자를 92조각으로 나눈 것이라 화면에 나온 글자가 든 조각만 받음
 - `docs/data.json` 월봉·주봉 종가. `python -m tools.channel_data`로 갱신 (야후, 네이버)
 - `docs/stock/` 종목 차트 (코스피·코스닥 전 종목과 ETF). `stock.js` 화면, `calc.js` 지표 계산(이평선·RSI·MACD·SQZMOM·지그재그·HH/HL·ICT·매물대), `quote.js` 장중 현재가와 `minute.js` 5분·30분봉 (`worker/quote.js`를 올린 Cloudflare Workers에서, 점검은 `node tools/quote_check.js`), `levels.js` 스크리너가 매일 만드는 피벗·손절·지지·저항 가로선과 지난 픽·추세·흐름 (규격 `docs/specs/levels.md`, 점검은 `node tools/levels_check.js`), `compare.js` 고른 종목·ETF 1~3개와 %로 비교 (국내만)
 - `docs/stock/futures.html` 24시간 선물 차트 (코인, 국내, 지수, 해외, 원자재). 화면과 지표는 종목 차트와 같은 `stock.js`, `futures.js`가 시세를 대고 `hl.js`가 하이퍼리퀴드에서 받음. 검사는 `node tools/futures_check.js`
