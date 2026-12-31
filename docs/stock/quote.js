@@ -67,5 +67,17 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   };
-  window.Quote = {start, merge, monday, hours, get, evening, regular};
+  /* 목록에 보이는 종목들의 [가격, 등락률]. 정규장 값만 돌려준다: 여는 동안의 현재가, 닫힌 직후에는 15:30 종가까지.
+     서버가 아직 여러 종목을 모르는 옛것이면(400) null */
+  const listed = (qs, now) => {
+    const today = +new Date(now + 324e5).toISOString().slice(0, 10).replace(/-/g, '');
+    return qs.filter((q) => q.t === today && q.c > 0 && Number.isFinite(q.r) && !evening(q) && (q.open || q.at >= '15:20'));
+  };
+  const many = async (codes) => {
+    const r = await fetch(`${URL_}?codes=${codes.join(',')}`, {cache: 'no-store', signal: AbortSignal.timeout(12000)});
+    if (r.status === 400) return null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return listed(await r.json(), Date.now());
+  };
+  window.Quote = {many, listed, start, merge, monday, hours, get, evening, regular};
 })();

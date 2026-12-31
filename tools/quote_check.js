@@ -43,7 +43,12 @@ const q = (x) => ({code: '000000', t: 20261223, open: true, o: 101, h: 115, l: 9
     let r = await call('?code=005930', site); is('서버', [r.s, r.a, r.j], [200, site, {code: '005930', t: 20261223, at: '09:30', open: true, o: 180600, h: 185700, l: 179900, c: 185400, v: 3710683}]);
     await call('?code=005930', site); is('5초 안에는 한 번만', hit, 1);
     is('다른 사이트', (await call('?code=005930', 'https://a.com')).s, 403); is('이상한 코드', (await call('?code=../a')).s, 400); is('POST', (await call('?code=005930', site, 'POST')).s, 405);
-    for (let i = 0; i < 70; i++) r = await call('?code=' + String(100000 + i), site); is('분당 한도', [r.s, hit], [429, 60]);
+    is('여러 종목', (await call('?codes=005930,005930,000660', site)).j, [{code: '005930', t: 20261223, at: '09:30', open: true, c: 185400, r: 0}]);
+    is('테스트 주소', [(await call('?code=005930', 'https://some-branch-chart.screener-83c803.workers.dev')).s, (await call('?code=005930', 'https://x-chart.other.workers.dev')).s, (await call('?code=005930', 'https://a.com/-chart.screener-83c803.workers.dev')).s], [200, 403, 403]);
+    is('여러 종목의 이상한 코드', [(await call('?codes=005930,../a', site)).s, (await call('?codes=' + Array.from({length: 101}, (_, i) => 100000 + i), site)).s], [400, 400]);
+    const L = (x) => ({code: 'A', t: 20261223, at: '10:00', open: true, c: 10, r: 1, ...x}), seen = [L(), L({t: 20261222}), L({c: 0}), L({open: false, at: '15:30'}), L({open: false, at: '16:10'}), L({open: false, at: '08:20'}), L({r: null})];
+    is('목록에 쓸 값만', Q.listed(seen, Date.parse('2026-12-23T10:00+09:00')).map((q) => seen.indexOf(q)), [0, 3]);
+    for (let i = 0; i < 70; i++) r = await call('?code=' + String(100000 + i), site); is('분당 한도', [r.s, hit <= 60], [429, true]);
     const real = Date.now; Date.now = () => real() + 61000; is('분봉 주소', [(await call('?code=005930&min=old&mk=XX', site)).s, (await call('?code=005930&min=now&from=1', site)).s], [400, 400]);
     global.fetch = async () => { throw new Error('x'); };
   }

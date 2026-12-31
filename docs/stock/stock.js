@@ -29,7 +29,7 @@
   };
   const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
   const css = {};
-  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'cmp1', 'cmp2', 'cmp3', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
+  const readCss = () => { const s = getComputedStyle(document.documentElement); for (const k of ['bg', 'panel', 'fg', 'mut', 'line', 'grid', 'up', 'dn', 'zz', 'uph', 'dnh', 'obu', 'obd', 'f0', 'f236', 'f382', 'f5', 'f618', 'f786', 'f1', 'vp', 'ma5', 'ma10', 'ma20', 'ma50', 'ma200', 'sig', 'cmp1', 'cmp2', 'cmp3', 'p1', 'p2', 'p3', 'p4', 'font']) css[k] = s.getPropertyValue('--' + k).trim(); };
 
   // ---------- 데이터 ----------
   const fetchJson = async (url) => {
@@ -138,7 +138,7 @@
     }
     if (!D[tf].t.length) { $('#msg').textContent = ''; tf = 'd'; }
     S.tf = tf; save(KEY + '.set', S);
-    B = D[tf]; cross = null; compute(); home(); panel(); head(); renderList();
+    B = D[tf]; cross = null; compute(); if (pen.code !== D.code) Object.assign(pen, {code: D.code, tool: '', first: null, sel: -1, live: null}); penUI(); home(); panel(); head(); renderList();
     if (F) F.watch(d, tf);
     cmpLoad();
     warm();
@@ -226,6 +226,16 @@
     CMP.load(S.tf, D.code, grab, (c) => fetchJson(`data/${c}.h1.json.gz`), () => { cmpRow(); draw(); watch(); }); watch();
   };
   const cmpDay = (t, year) => { const p = day(t); return !year && S.tf !== 'm' && p.slice(0, 4) === String(B.t[B.t.length - 1]).slice(0, 4) ? p.slice(5).replace('.', '/') : p.slice(2).replace('.', '/').replace('.', '/'); };
+
+  // ---------- 내 선 ----------
+  // 그은 선은 그 기기에만 남는다. pen: 긋는 중의 상태. code가 다른 종목(옆 종목 미리보기)에는 고른 표시를 그리지 않는다
+  const PEN = window.Draw, mine = PEN.store(KEY + '.draw'), pen = {on: false, code: '', tool: '', first: null, sel: -1, live: null, c: +load(KEY + '.pencol', '0') || 0, magnet: load(KEY + '.magnet', 'on') === 'on'};
+  const own = (code) => mine.of(code).map((q, i) => (pen.live && pen.code === code && i === pen.sel ? pen.live : q));
+  const spot = (q) => ({x: x(PEN.index(B.t, S.tf, q)), y: Y.y(q.p)}), shape = (q) => ({k: q.k, a: spot(q.a), b: q.b && spot(q.b)});
+  const span2 = (q) => {   // 가격 범위의 글자
+    const d = q.b.p - q.a.p, n = Math.abs(PEN.index(B.t, S.tf, q.b) - PEN.index(B.t, S.tf, q.a));
+    return `${d > 0 ? '+' : d < 0 ? '-' : ''}${comma(Math.abs(d))} (${pct(d / q.a.p * 100)}) · ${n}봉`;
+  };
 
   // ---------- 화면 좌표 ----------
   const cv = $('#cv'), g = cv.getContext('2d');
@@ -434,10 +444,34 @@
       g.fillStyle = css.zz; for (const q of Z) { g.beginPath(); g.arc(x(q.i), y(q.p), 3.2, 0, 7); g.fill(); }
       g.lineWidth = 1;
     }
+    // 내 선
+    const drawnBy = own(I.code).map((q, i) => ({...shape(q), q, col: css['p' + ((q.c | 0) % PEN.COLORS + 1)], on: pen.on && pen.code === I.code && pen.sel === i})), said = [];
+    for (const s of drawnBy) {
+      const {k, a, b} = s; if (k === 'r') s.col = s.q.b.p >= s.q.a.p ? css.up : css.dn;
+      g.strokeStyle = g.fillStyle = s.col; g.lineWidth = s.on ? 2.6 : 1.8;
+      if (k === 'h') line(0, Math.round(a.y) + 0.5, pw, Math.round(a.y) + 0.5);
+      else if (k === 't') { const [m, n] = PEN.ray(a, b, pw); line(m.x, m.y, n.x, n.y); }
+      else {
+        const x0 = Math.min(a.x, b.x), w = Math.max(view.bw, Math.abs(a.x - b.x)), y0 = Math.min(a.y, b.y), h = Math.abs(a.y - b.y);
+        g.globalAlpha = 0.13; g.fillRect(x0, y0, w, h); g.globalAlpha = 1;
+        if (k === 'b') { g.lineWidth = s.on ? 2.2 : 1.4; g.strokeRect(x0, y0, w, h); }
+        else {
+          g.lineWidth = s.on ? 2.2 : 1.4; line(x0, y0, x0 + w, y0); line(x0, y0 + h, x0 + w, y0 + h);
+          const mx = x0 + w / 2, d = b.y < a.y ? 1 : -1; if (h > 8) { line(mx, a.y, mx, b.y); g.beginPath(); g.moveTo(mx - 4, b.y + d * 5); g.lineTo(mx, b.y); g.lineTo(mx + 4, b.y + d * 5); g.stroke(); }
+          g.font = '600 11px ' + css.font; const t = span2(s.q), tw = g.measureText(t).width; if (x0 + w > 0 && x0 < pw) said.push({t, w: tw, col: s.col, x: Math.max(tw / 2 + 6, Math.min(pw - tw / 2 - 6, mx)), ys: [b.y - d * 11, b.y + d * 11, (a.y + b.y) / 2, a.y - d * 11, a.y + d * 11].map((v) => Math.max(10, Math.min(mh - 10, v)))});
+        }
+      }
+    }
+    g.lineWidth = 1;
     g.textAlign = 'right'; g.font = '700 10px ' + css.font;
     const names = [], fibw = 118, put = LV ? LV.spread(lvs.map((q) => q.y), 16, 52, mh - 9) : [];   // put: 레벨 라벨 자리
+    // 가격 범위의 글자는 레벨 이름표를 덮지 않는 자리로. 위아래에 없으면 이름표 왼쪽으로
+    for (const q of said) {
+      const over = (px, v) => lvs.map((r, k) => ({x: pw - r.w - 5, y: put[k]})).filter((r) => px + q.w / 2 + 6 > r.x && Math.abs(v - r.y) < 17), yy = q.ys.find((v) => !over(q.x, v).length);
+      q.y = yy ?? q.ys[0]; if (yy === undefined) q.x = Math.max(q.w / 2 + 6, Math.min(...over(q.x, q.y).map((r) => r.x)) - q.w / 2 - 6);
+    }
     // 이름이 비켜야 하는 곳: 위쪽 단추, 레벨 라벨, 피보나치 글자, 먼저 쓴 이름. 구간 안에서 자리를 찾고 없으면 테두리만 남긴다
-    const taken = [{x0: pw - 14 - (zones.length ? $('.tools').offsetWidth : 0), x1: pw, y0: 0, y1: 48}, ...lvs.map((q, k) => ({x0: pw - q.w - 5, x1: pw, y0: put[k] - 8, y1: put[k] + 8})), ...fibs.map((q) => ({x0: 0, x1: fibw, y0: q.y - 7, y1: q.y + 7}))];
+    const taken = [{x0: pw - 14 - (zones.length ? $('.tools').offsetWidth : 0), x1: pw, y0: 0, y1: 48}, ...lvs.map((q, k) => ({x0: pw - q.w - 5, x1: pw, y0: put[k] - 8, y1: put[k] + 8})), ...fibs.map((q) => ({x0: 0, x1: fibw, y0: q.y - 7, y1: q.y + 7})), ...said.map((q) => ({x0: q.x - q.w / 2 - 5, x1: q.x + q.w / 2 + 5, y0: q.y - 8, y1: q.y + 8}))];
     // FVG·오더블록 테두리와 이름
     const word = (t, px, py, col) => { const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(px - w - 3, py - 6, w + 6, 12); g.globalAlpha = 1; g.fillStyle = col; g.fillText(t, px, py + 0.5); };
     // MACD가 시그널을 넘은 봉: 위로는 봉 아래 ▲, 아래로는 봉 위 ▼. 사고팔라는 표시가 아니라 교차한 자리다. 안 끝난 봉은 바뀔 수 있어 흐리게
@@ -514,6 +548,11 @@
     });
     g.globalAlpha = 1;
     if (wall) { const t = '↑ ' + wall.t; g.font = LVFONT + css.font; g.textAlign = 'left'; const w = g.measureText(t).width; g.fillStyle = css.bg; g.globalAlpha = 0.85; g.fillRect(4, 6, w + 8, 15); g.globalAlpha = 1; g.fillStyle = wall.color; g.fillText(t, 8, 14); }
+    // 가격 범위의 글자와 고른 선의 손잡이
+    g.font = '600 11px ' + css.font; g.textAlign = 'center';
+    for (const q of said) { g.fillStyle = q.col; g.fillRect(q.x - q.w / 2 - 5, q.y - 8, q.w + 10, 16); g.fillStyle = '#fff'; g.fillText(q.t, q.x, q.y + 0.5); }
+    for (const s of drawnBy) if (s.on) for (const q of s.k === 'h' ? [{x: pw / 2, y: s.a.y}] : [s.a, s.b]) { g.beginPath(); g.arc(q.x, q.y, 6.5, 0, 7); g.fillStyle = css.panel; g.fill(); g.lineWidth = 2.4; g.strokeStyle = s.col; g.stroke(); }
+    g.lineWidth = 1; g.textAlign = 'left';
     // 캔들·선·라벨까지 보관한다. 십자선은 아래의 변하는 부분만 다시 그린다.
     if (backdrop.width !== cv.width || backdrop.height !== cv.height) { backdrop.width = cv.width; backdrop.height = cv.height; }
     bg.clearRect(0, 0, backdrop.width, backdrop.height); bg.drawImage(cv, 0, 0);
@@ -542,6 +581,11 @@
         g.textAlign = 'left';
       }
       g.font = '11px ' + css.font;
+      if (pen.first && pen.code === I.code) {   // 첫 점을 찍은 뒤. 마우스면 둘째 점까지 미리 이어 본다
+        const a = spot(pen.first); g.strokeStyle = g.fillStyle = css['p' + (pen.c + 1)];
+        if (cross && cross.y < mh) { g.setLineDash([4, 3]); g.lineWidth = 1.5; if (pen.tool === 't') line(a.x, a.y, x(cross.i), cross.y); else g.strokeRect(a.x, a.y, x(cross.i) - a.x, cross.y - a.y); g.setLineDash([]); g.lineWidth = 1; }
+        g.beginPath(); g.arc(a.x, a.y, 5, 0, 7); g.fill();
+      }
       g.restore();
 
       // 오른쪽 가격: 현재가 > 이평선·매물대 > FVG > 눈금 순으로 자리 차지
@@ -554,7 +598,7 @@
         g.fillStyle = upDay ? css.up : css.dn; g.fillRect(pw + 1, ly - 9, L.axis, 18); g.fillStyle = '#fff'; g.font = '600 11px ' + css.font; g.fillText(comma(last), pw + 6, ly); g.font = '11px ' + css.font; lab.push(ly);
       }
       // 이평선과 POC·VAH·VAL 값: 선과 같은 색. 서로 붙으면 위아래로 밀고 제자리와 짧은 선으로 잇는다
-      const ml = [...maOn().map((n) => ({col: css['ma' + n], v: I.ma[n][N - 1]})), ...vps.map((q) => ({col: css.vp, v: q.v}))].filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
+      const ml = [...maOn().map((n) => ({col: css['ma' + n], v: I.ma[n][N - 1]})), ...vps.map((q) => ({col: css.vp, v: q.v})), ...drawnBy.filter((s) => s.k === 'h').map((s) => ({col: s.col, v: s.q.a.p}))].filter((q) => q.v > 0 && y(q.v) > 4 && y(q.v) < mh - 4).map((q) => ({...q, y0: y(q.v), y: y(q.v)})).sort((p, q) => p.y - q.y);
       const seen = lab.length > 0, hiSide = seen ? ml.filter((q) => q.y0 <= ly).reverse() : [], loSide = seen ? ml.filter((q) => q.y0 > ly) : ml;
       let edge = ly - 16; for (const q of hiSide) { q.y = Math.min(q.y, edge); edge = q.y - 13; }
       edge = seen ? ly + 16 : 8; for (const q of loSide) { q.y = Math.max(q.y, edge); edge = q.y + 13; }
@@ -626,7 +670,7 @@
   let hold = 0, pinch = null, moved = false;
   const at = (e) => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
   const handle = (p, touch) => {
-    if (!(S.on.fib && I && I.fib && Y) || p.x > L.pw || p.y > L.mh) return null;
+    if (pen.on || !(S.on.fib && I && I.fib && Y) || p.x > L.pw || p.y > L.mh) return null;
     const d = (q) => Math.hypot(x(q.i) - p.x, Y.y(q.p) - p.y), q = d(I.fib.a) < d(I.fib.b) ? I.fib.a : I.fib.b;
     return d(q) < (touch ? 22 : 12) ? q : null;
   };
@@ -642,20 +686,72 @@
     if (best.p === other.p) return;
     I.fib = {...I.fib, [drag.k]: best, manual: true}; drag.h = best; draw(); summary();
   };
+  // 선 긋기: 도구를 고르고 톡 누르면 점이 찍힌다. 끌면 평소처럼 차트가 움직이고, 고른 선을 끌면 선이 움직인다
+  const money = (p) => (F ? Math.max(10 ** -D.dec, +p.toFixed(D.dec)) : PEN.tick(p));
+  const snap = (p) => {   // 누른 자리의 봉과 가격. 자석이면 가까운 시가·고가·저가·종가에 붙인다
+    const i = iAt(p.x), py = Math.max(0, Math.min(L.mh, p.y)), near = pen.magnet ? [B.h[i], B.l[i], B.o[i], B.c[i]].map((v) => [Math.abs(Y.y(v) - py), v]).sort((a, b) => a[0] - b[0])[0] : null;
+    return PEN.point(B.t, S.tf, i, near && near[0] < 24 ? near[1] : money(Y.p(py)));
+  };
+  const penUI = () => {
+    const all = D ? mine.of(D.code) : [], q = all[pen.sel];
+    document.body.classList.toggle('pen', pen.on); $('#pen').setAttribute('aria-pressed', pen.on); $('#penbar').hidden = !pen.on; $('#pentools').hidden = !!q; $('#penedit').hidden = !q;
+    for (const b of $$('[data-pen]')) b.setAttribute('aria-pressed', pen.tool === b.dataset.pen);
+    $('#magnet').setAttribute('aria-pressed', pen.magnet); $('#penundo').disabled = !(D && (pen.first || mine.can(D.code)));
+    $('#pencol').style.visibility = q && q.k === 'r' ? 'hidden' : ''; if (q) for (const b of $$('[data-col]')) b.setAttribute('aria-pressed', +b.dataset.col === (q.c | 0));
+    const h = $('#penhint'); h.hidden = !pen.on;
+    h.textContent = q ? (q.k === 'r' ? '끌어서 옮기세요' : '끌어서 옮기거나 색을 바꾸세요') : !pen.tool ? (all.length ? '도구를 고르거나, 그은 선을 누르세요' : '아래에서 도구를 고르세요') : pen.tool === 'h' ? '선을 그을 가격을 누르세요' : pen.first ? '둘째 점을 누르세요' : '첫 점을 누르세요';
+  };
+  const penSet = (o) => { Object.assign(pen, {code: D ? D.code : '', first: null, live: null}, o); penUI(); if (B && view) draw(); };
+  const penSave = (v, sel) => { const ok = mine.set(D.code, v); penSet({tool: '', sel}); if (!ok) note('저장이 막힌 브라우저라 새로고침하면 사라져요.'); };
+  const penAdd = (q) => { const all = mine.of(D.code); penSave([...all, {...q, c: pen.c}], all.length); };
+  const penTap = (p) => {
+    if (p.x > L.pw || p.y > L.mh) return;
+    if (pen.tool) {
+      const q = snap(p), k = pen.tool; if (k === 'h') penAdd({k, a: q}); else if (!pen.first) penSet({first: q}); else if (q.t !== pen.first.t || q.p !== pen.first.p) penAdd({k, a: pen.first, b: q}); return;
+    }
+    let best = -1, bd = 18; mine.of(D.code).forEach((q, i) => { const d = PEN.away(p, shape(q), L.pw); if (d < bd) { bd = d; best = i; } }); penSet({sel: best});
+  };
+  const penGrab = (p, touch) => {   // 고른 선만 끌 수 있다
+    const q = pen.sel >= 0 && mine.of(D.code)[pen.sel]; if (!q) return null;
+    const s = shape(q), d = (z) => Math.hypot(z.x - p.x, z.y - p.y), tol = touch ? 24 : 12;
+    const part = q.k === 'h' ? 'a' : ['a', 'b'].sort((m, n) => d(s[m]) - d(s[n]))[0];
+    return q.k !== 'h' && d(s[part]) < tol ? {own: part, q, s, p} : PEN.away(p, s, L.pw) < tol ? {own: q.k === 'h' ? 'a' : 'all', q, s, p} : null;
+  };
+  const penMove = (p) => {
+    const {own: part, q, s, p: p0} = drag, dx = p.x - p0.x, dy = p.y - p0.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return; moved = true;
+    if (part !== 'all') pen.live = {...q, [part]: snap({x: q.k === 'h' ? p.x : s[part].x + dx, y: s[part].y + dy})};
+    else {
+      const ia = PEN.index(B.t, S.tf, q.a), ib = PEN.index(B.t, S.tf, q.b), lo = Math.min(ia, ib), hi = Math.max(ia, ib);
+      const di = lo < 0 ? 0 : Math.max(-lo, Math.min(B.t.length - 1 - hi, Math.round(dx / view.bw)));   // 받아 둔 봉보다 앞에 걸친 선은 위아래로만
+      const put = (o, i, y0) => ({...(di ? PEN.point(B.t, S.tf, i + di, 0) : o), p: money(Y.p(y0 + dy))});
+      pen.live = {...q, a: put(q.a, ia, s.a.y), b: put(q.b, ib, s.b.y)};
+    }
+    draw();
+  };
+  $('#pen').onclick = () => { if (!B) return; sheet(false); cross = null; penSet({on: !pen.on, tool: '', sel: -1}); };
+  $('#penoff').onclick = () => penSet({on: false, tool: '', sel: -1});
+  $('#penback').onclick = () => penSet({sel: -1});
+  $$('[data-pen]').forEach((b) => { b.onclick = () => { if (mine.of(D.code).length >= PEN.MAX) { note(`종목마다 ${PEN.MAX}개까지예요. 안 쓰는 선을 지워 주세요.`); return; } penSet({tool: pen.tool === b.dataset.pen ? '' : b.dataset.pen, sel: -1}); }; });
+  $$('[data-col]').forEach((b) => { b.onclick = () => { pen.c = +b.dataset.col; save(KEY + '.pencol', String(pen.c)); penSave(mine.of(D.code).map((q, i) => (i === pen.sel ? {...q, c: pen.c} : q)), pen.sel); }; });
+  $('#magnet').onclick = () => { pen.magnet = !pen.magnet; save(KEY + '.magnet', pen.magnet ? 'on' : 'off'); penUI(); };
+  $('#pendel').onclick = () => penSave(mine.of(D.code).filter((q, i) => i !== pen.sel), -1);
+  $('#penundo').onclick = () => { if (!pen.first) mine.undo(D.code); penSet({sel: -1}); };
   cv.addEventListener('pointerdown', (e) => {
     if (!B) return;
     const p = at(e); pts.set(e.pointerId, p); cv.setPointerCapture(e.pointerId); clearTimeout(hold); moved = false;
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; return; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), m: (a.x + b.x) / 2}; drag = null; cross = null; if (pen.live) { pen.live = null; draw(); } return; }
     if (pts.size > 2) return;
     if (onAxis(p)) {   // 가격축: 위로 끌면 확대, 아래로 끌면 축소, 두 번 누르면 원래대로
       const now = Date.now(); cross = null;
       if (now - axisTap < 350) { view.ys = 1; view.yo = 0; axisTap = 0; } else axisTap = now;
       drag = {axis: true, y: p.y, ys: view.ys, yo: view.yo}; draw(); return;
     }
+    const mineHit = pen.on && penGrab(p, e.pointerType !== 'mouse'); if (mineHit) { cross = null; drag = mineHit; return; }
     const h = handle(p, e.pointerType !== 'mouse');
     if (h) { cross = null; drag = {k: h === I.fib.a ? 'a' : 'b', h}; draw(); return; }
     drag = {pan: true, x: p.x, y: p.y, off: view.off, yo: view.yo, had: !!cross};
-    if (e.pointerType !== 'mouse') hold = setTimeout(() => { if (drag && drag.pan && !moved) { drag = {cross: true}; setCross(p); } }, 320);
+    if (e.pointerType !== 'mouse' && !pen.on) hold = setTimeout(() => { if (drag && drag.pan && !moved) { drag = {cross: true}; setCross(p); } }, 320);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!B) return;
@@ -668,6 +764,7 @@
     }
     if (!drag) return;
     if (drag.axis) { if (Math.abs(p.y - drag.y) > 4) { axisTap = 0; scaleY(drag.ys * Math.exp((drag.y - p.y) / 130), drag.ys, drag.yo); } return; }
+    if (drag.own) { penMove(p); return; }
     if (drag.k) { moveFib(p); return; }
     if (drag.cross) { setCross(p); return; }
     if (!moved && Math.hypot(p.x - drag.x, p.y - drag.y) > 6) { moved = true; clearTimeout(hold); cross = null; }
@@ -677,7 +774,10 @@
     if (!pts.delete(e.pointerId)) return;
     clearTimeout(hold);
     if (pinch) { if (pts.size < 2) pinch = null; drag = null; const r = [...pts.values()][0]; if (r) { drag = {pan: true, x: r.x, y: r.y, off: view.off, yo: view.yo}; moved = true; } return; }
-    if (drag && drag.k) {
+    if (drag && drag.own) {
+      if (pen.live && e.type === 'pointerup') penSave(own(D.code), pen.sel); else pen.live = null;
+    } else if (pen.on && drag && drag.pan && !moved && e.type === 'pointerup') { cross = null; penTap(at(e)); }
+    else if (drag && drag.k) {
       if (I.fib.manual) { manual[fibKey()] = {a: {t: B.t[I.fib.a.i], top: I.fib.a.top}, b: {t: B.t[I.fib.b.i], top: I.fib.b.top}}; save(KEY + '.fib', manual); setFib(); }
     } else if (drag && drag.pan && !moved && e.type === 'pointerup' && e.pointerType !== 'mouse') cross = null;
     drag = null; draw();
@@ -824,6 +924,7 @@
   let picking = false;   // 비교할 종목을 고르는 중. 같은 찾기 화면을 쓴다
   // 국내 목록: 이름 아래 작은 글자, 오른쪽에 마지막으로 받은 가격과 등락률
   let px = null, sort = load(KEY + '.sort', ''), seen = null;
+  const prices = () => px;   // 넘기기 안에서는 px가 화면 위치라 이것으로 읽는다
   const sorts = () => {
     if (F) return;
     $('#sort').hidden = picking || !!$('#q').value.trim() || !px;
@@ -831,12 +932,36 @@
     $('#sort small').textContent = seen && levels ? `● ${LV.md(seen.date)} 뒤로 바뀜` : '';
   };
   const price = (code) => {
-    const q = px && px[code], e = document.createElement('i'); e.className = 'num'; if (!q) return e;
+    const q = px && px[code], e = document.createElement('i'); e.className = 'num'; e.dataset.code = code; if (!q) return e;
     const b = document.createElement('b'), c = document.createElement('em'); b.textContent = comma(q[0]); c.textContent = pct(q[1], 2); c.className = q[1] > 0 ? 'up' : q[1] < 0 ? 'dn' : ''; e.append(b, c); return e;
   };
   const dot = () => { const d = document.createElement('i'); d.className = 'dot'; d.setAttribute('aria-label', '바뀜'); return d; }, newer = (c, tier) => LV.moved(seen && seen.s, levels, c, tier);
+  /* 장중에는 목록에 보이는 종목의 가격을 30초마다 새로 받는다(한 번에 100종목까지). 숫자만 바꾸고 순서는 그대로 둔다:
+     누르려는 순간 자리가 바뀌지 않게. 목록을 막 열었을 때만 새 가격으로 한 번 다시 줄을 세운다 */
+  const LIVE = 30000, asked1 = new Map(); let liveOn = !F, liveSoon = 0, liveFirst = true, base = '', liveAt = '';
+  const foot = (at, on) => { if (!F) $('#updated').textContent = at ? `오늘 ${at} 가격${on ? ' · 30초마다' : ''}` : base; };
+  const live = (wait = 0) => {
+    clearTimeout(liveSoon); if (!liveOn) return;
+    liveSoon = setTimeout(async () => {
+      const open1 = px && !picking && !document.hidden && $('#find').getClientRects().length > 0;
+      if (!open1) { liveFirst = true; return; }   // 다시 열면 renderList가 부른다
+      if (!Quote.hours(Date.now())) { foot(liveAt); liveSoon = setTimeout(live, 60000); return; }
+      const now1 = Date.now(), codes = [...new Set($$('#list .num').map((e) => e.dataset.code))].filter((c) => now1 - (asked1.get(c) || 0) > LIVE - 2000).slice(0, 100);
+      if (codes.length) try {
+        codes.forEach((c) => asked1.set(c, now1)); const got = await Quote.many(codes); if (!got) { liveOn = false; return; }
+        for (const q of got) px[q.code] = [q.c, q.r];
+        if (got.length) {
+          liveAt = got.map((q) => q.at).sort().pop(); foot(liveAt, true);
+          if (liveFirst && sort && !$('#list').scrollTop) renderList(); else for (const e of $$('#list .num')) e.replaceWith(price(e.dataset.code));
+        }
+        liveFirst = false;
+      } catch (e) { console.warn('목록 가격', e.message); }
+      live(LIVE);
+    }, wait);
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) live(); });
   const renderList = () => {
-    sorts();
+    sorts(); if (px) live(500);
     if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
     const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
     const by = new Map(list.map((v) => [v[0], v]));
@@ -882,7 +1007,7 @@
   if (CMP) $('#pick-x').onclick = closeFind;
   $('#q').oninput = renderList;
   $('#q').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = $('#list .it'); if (b) b.click(); } };
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeFind(); sheet(false); if (want) $('#full').click(); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pen.on && !$('#find').classList.contains('open')) { if (pen.tool || pen.sel >= 0) penSet({tool: '', sel: -1}); else $('#penoff').click(); return; } closeFind(); sheet(false); if (want) $('#full').click(); } if ((e.key === 'Delete' || e.key === 'Backspace') && pen.on && pen.sel >= 0 && !e.target.closest('input')) $('#pendel').click(); });
   $('#fav').onclick = () => { if (!D) return; fav = fav.includes(D.code) ? fav.filter((c) => c !== D.code) : [...fav, D.code]; save(KEY + '.fav', fav); head(); renderList(); };
 
   // ---------- 밀어서 넘기기 ----------
@@ -932,7 +1057,7 @@
     };
     // 머무는 동안 양옆 화면을 미리 그려 둔다. 설정·크기·밝기가 바뀌었거나 1분이 지났으면 다시 그린다
     const kept = new Map();
-    const mark = (code) => JSON.stringify([code, fonts, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state()]);
+    const mark = (code) => JSON.stringify([code, fonts, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state(), mine.of(code)]);
     const fresh = (code) => { const k = kept.get(code); return !!k && k.key === mark(code) && Date.now() - k.at < 60000; };
     const forget = (code) => { const k = kept.get(code); if (k) { kept.delete(code); drop(k); } };
     const keep = (code) => { if (fresh(code)) return; forget(code); const k = {code, els: [], key: mark(code), at: Date.now()}; if (real(k)) kept.set(code, k); };
@@ -966,7 +1091,7 @@
 
     const order = () => {
       if (F) return Levels.order(fav, null, list.map((v) => v[0]));
-      const has = new Set(list.map((v) => v[0])); return Levels.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0]), sort, px).filter((c) => has.has(c));
+      const has = new Set(list.map((v) => v[0])); return Levels.order(fav, levels, list.filter((v) => !v[3]).slice(0, 30).map((v) => v[0]), sort, prices()).filter((c) => has.has(c));
     };
     const next = () => { const o = order(); return [-1, 1].map((d) => Levels.step(o, goal || asked, d, !!F)); };
     // 보던 봉까지 미리 받는다. 못 받으면 open이 안내한다
@@ -1015,7 +1140,7 @@
     };
     // 넘어가는 동안 이름·가격은 옆으로 나가 있으므로, 움직이지 않는 main에서 받아 자리(세로)로 가린다
     const box = (i) => (stay ? stay.els : parts)[i].getBoundingClientRect();
-    const grip = (e) => !!e.target.closest('#bar') || !e.target.closest('#menu') && e.clientY >= box(0).top && e.clientY < box(2).top;
+    const grip = (e) => (!!e.target.closest('#bar') && !pen.on) || !e.target.closest('#bar') && !e.target.closest('#menu') && e.clientY >= box(0).top && e.clientY < box(2).top;
     let s = null;
     main.addEventListener('pointerdown', (e) => { if (e.isPrimary) s = e.pointerType === 'mouse' || !D || !list.length || !grip(e) ? null : {x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]]}; });
     main.addEventListener('pointermove', (e) => {
@@ -1071,7 +1196,7 @@
     // 이미 열 종목을 알면 목록 다운로드와 동시에 차트를 받는다.
     if (known) open(known);
     if (F) list = F.list.map((v) => [v.id, v.name, '', 0, cho(v.name).replace(/\s/g, ''), v.name.toLowerCase().replace(/\s/g, ''), v.part]);
-    else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; px = j.px || null; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); $('#updated').textContent = `${j.updated} 받음${px ? ' · 목록 가격도 이때 기준' : ''}`; } catch (e) { console.error(e); }
+    else try { const j = await fetchJson('data/list.json'); scope = j.scope || ''; px = j.px || null; list = j.items.map((v) => [...v, cho(v[1]).replace(/\s/g, ''), v[1].toLowerCase().replace(/\s/g, '')]); base = `${j.updated} 받음${px ? ' · 목록 가격도 이때 기준' : ''}`; foot(''); } catch (e) { console.error(e); }
     renderList();
     if (F) open([h, recent[0], fav[0], 'BTC'].find((c) => list.some((v) => v[0] === c)));
     else if (!asked) open((list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);

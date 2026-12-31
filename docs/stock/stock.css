@@ -1,6 +1,6 @@
-:root{color-scheme:light;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--uph:#faf9f5;--dnh:#faf9f5;--obu:#a84a00;--obd:#5236c4;--f0:#77736a;--f236:#c8453b;--f382:#c96a00;--f5:#2f8a3e;--f618:#00848f;--f786:#3a62c9;--f1:#77736a;--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;--cmp1:#9c1583;--cmp2:#96690f;--cmp3:#1a9cc0;
+:root{color-scheme:light;--bg:#faf9f5;--panel:#fff;--fg:#1f1e1d;--mut:#6b6962;--line:#e4e1d8;--grid:#eeebe3;--up:#d93a3f;--dn:#2f6fd6;--zz:#0b7a4b;--uph:#faf9f5;--dnh:#faf9f5;--obu:#a84a00;--obd:#5236c4;--f0:#77736a;--f236:#c8453b;--f382:#c96a00;--f5:#2f8a3e;--f618:#00848f;--f786:#3a62c9;--f1:#77736a;--vp:#c22f78;--ma5:#79a71b;--ma10:#10a08c;--ma20:#d98a00;--ma50:#8a50cf;--ma200:#1f1e1d;--sig:#d98a00;--cmp1:#9c1583;--cmp2:#96690f;--cmp3:#1a9cc0;--p1:#7a35e0;--p2:#0b86c4;--p3:#d46a00;--p4:#1f1e1d;
   --font:"Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
-:root[data-theme=dark]{color-scheme:dark;--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--uph:#ffe3e0;--dnh:#dbe8ff;--obu:#ffa05c;--obd:#a994ff;--f0:#a19d93;--f236:#f27a70;--f382:#f5a04a;--f5:#74cc7f;--f618:#3fc8d4;--f786:#86a6f7;--f1:#a19d93;--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e;--cmp1:#c840a4;--cmp2:#a98420;--cmp3:#20abd0}
+:root[data-theme=dark]{color-scheme:dark;--bg:#161514;--panel:#211f1e;--fg:#efece5;--mut:#a09c92;--line:#35322f;--grid:#262422;--up:#f0565b;--dn:#4f8ff0;--zz:#3ddc97;--uph:#ffe3e0;--dnh:#dbe8ff;--obu:#ffa05c;--obd:#a994ff;--f0:#a19d93;--f236:#f27a70;--f382:#f5a04a;--f5:#74cc7f;--f618:#3fc8d4;--f786:#86a6f7;--f1:#a19d93;--vp:#f273ab;--ma5:#a4cf4a;--ma10:#2cc4ae;--ma20:#f0a62e;--ma50:#b184f0;--ma200:#f5f2ea;--sig:#f0a62e;--cmp1:#c840a4;--cmp2:#a98420;--cmp3:#20abd0;--p1:#b28cff;--p2:#4cc3f5;--p3:#ffa14a;--p4:#f5f2ea}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -46,7 +46,7 @@ header button,#bar button{touch-action:pan-y}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tools{position:absolute;top:8px;right:calc(var(--axis,60px) + 8px);display:flex;gap:6px}
 .tools button{min-width:34px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;opacity:.92}
-.tools #full{padding:0}
+.tools #full,.tools #pen{padding:0}.tools #pen[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 .pc{display:none!important}
 #msg{position:absolute;inset:40% 20px auto;margin:0;text-align:center;color:var(--mut);pointer-events:none}
 #msg:empty{display:none}
@@ -54,6 +54,22 @@ header button,#bar button{touch-action:pan-y}
 .tfs{flex:1;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px}
 .tfs button{flex:1;height:38px;border-radius:9px;color:var(--mut);font-weight:600}
 .tfs button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+/* 선 긋기: 켜면 맨 아래 봉 줄 자리에 같은 높이로 나온다 */
+body.pen .tfs,body.pen #ind{display:none}
+#penbar{flex:1;display:flex;gap:4px;height:46px;min-width:0}
+#pentools,#penedit{flex:1;display:flex;gap:2px;min-width:0}
+#penbar button{display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;padding:0 5px;border-radius:9px;color:var(--mut);font-size:10.5px;line-height:13px;font-weight:600;white-space:nowrap}
+#pentools button{flex:1 1 auto}
+#penbar button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+#penbar #magnet[aria-pressed=true]{background:none;color:var(--zz)}
+#penbar button:disabled{opacity:.35;cursor:default}
+#penbar #penoff{padding:0 12px;background:var(--fg);color:var(--bg);font-size:13.5px}
+#pencol{flex:1;display:flex;justify-content:center}
+#penbar #pencol button{width:40px;padding:0}
+#pencol button::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--c)}
+#penbar #pencol button[aria-pressed=true]{background:none}#pencol button[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+#pencol [data-col="0"]{--c:var(--p1)}#pencol [data-col="1"]{--c:var(--p2)}#pencol [data-col="2"]{--c:var(--p3)}#pencol [data-col="3"]{--c:var(--p4)}
+#penhint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);margin:0;padding:5px 12px;border-radius:14px;background:var(--fg);color:var(--bg);font-size:12.5px;white-space:nowrap;pointer-events:none;opacity:.92}
 #ind{height:46px;padding:0 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-weight:600}
 #ind[aria-expanded=true]{background:var(--fg);color:var(--bg)}
 #sheet{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.16);padding:14px 16px calc(12px + env(safe-area-inset-bottom));max-height:62dvh;overflow:auto;touch-action:pan-y}
@@ -125,7 +141,7 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
   #fav{margin:0}
   #bar{order:-1;border-top:0;border-bottom:1px solid var(--line);padding:8px 16px}
   main>header{order:-2}
-  .tfs{flex:none;width:350px}.tfs button{height:32px}
+  #penbar{flex:none;width:470px;height:40px}.tfs{flex:none;width:350px}.tfs button{height:32px}
   #ind{height:40px}
   #sheet{left:auto;right:auto;margin-left:640px;top:112px;bottom:auto;width:410px;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.2)}
   body.full{display:block}body.full #find{display:none}
@@ -133,6 +149,7 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
 @media (orientation:landscape) and (max-height:500px){
   #bar{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom))}
   .tfs button{height:30px}#ind{height:38px}
+  #penbar{height:38px}#penbar button{grid-auto-flow:column;align-items:center;gap:4px}
   #sheet{left:auto;width:min(420px,60vw);max-height:92dvh;border-radius:18px 0 0 0}
 }
 
@@ -149,4 +166,4 @@ body.full #menu{display:none}
 #pickbar button{height:34px;padding:0 13px;border-radius:10px;background:var(--fg);color:var(--bg);font-size:13.5px}
 #find.picking .it[aria-pressed=true]{background:var(--panel)}#find.picking .it[aria-pressed=true] small{color:var(--fg);font-weight:600}.it:disabled{opacity:.55;cursor:default}
 #sheet:has(#cmps):has(#more[hidden]){max-height:86dvh}
-@media (max-width:359px){.pick{padding-left:8px}.pick>span{max-width:110px}.chips .pick button{min-width:30px;padding:0 4px}}
+@media (max-width:359px){#penbar{gap:1px}#pentools{gap:0}#penbar button{padding:0 2px;font-size:9.5px}#penbar #penoff{padding:0 7px;font-size:12.5px}#penbar #pencol button{width:32px}.pick{padding-left:8px}.pick>span{max-width:110px}.chips .pick button{min-width:30px;padding:0 4px}}

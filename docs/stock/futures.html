@@ -54,8 +54,10 @@ applyTheme();
       <button class="pc" id="zin" aria-label="확대">+</button>
       <button class="pc" id="zout" aria-label="축소">−</button>
       <button class="pc" id="all">전체</button>
+      <button id="pen" aria-label="선 긋기" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 13.5l.8-3.2 7.6-7.6 2.4 2.4-7.6 7.6zM9.3 4.3l2.4 2.4"/></svg></button>
       <button id="full" aria-label="전체 화면" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
     </div>
+    <p id="penhint" role="status" hidden></p>
     <p id="msg" role="status">불러오는 중이에요.</p>
   </div>
   <nav id="bar">
@@ -63,6 +65,22 @@ applyTheme();
       <button data-tf="i1">1분</button><button data-tf="i5">5분</button><button data-tf="i30">30분</button><button data-tf="h1" aria-label="1시간">1시</button><button data-tf="h4" aria-label="4시간">4시</button><button data-tf="d">일</button><button data-tf="w">주</button><button data-tf="m">월</button>
     </div>
     <button id="ind" aria-expanded="false" aria-controls="sheet">지표</button>
+    <div id="penbar" role="toolbar" aria-label="선 긋기" hidden>
+      <div id="pentools">
+        <button data-pen="h"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h16M10 8.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6"/></svg>가로선</button>
+        <button data-pen="t"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16L17 4M3 14.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8M12 7a1.4 1.4 0 1 0 0 2.8A1.4 1.4 0 0 0 12 7"/></svg>추세선</button>
+        <button data-pen="b"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14v10H3z"/></svg>박스</button>
+        <button data-pen="r"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h14M3 17h14M10 5v10M7.5 7.5L10 5l2.5 2.5M7.5 12.5L10 15l2.5-2.5"/></svg>가격 범위</button>
+        <button id="magnet"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v7a6 6 0 0 0 12 0V3h-4v7a2 2 0 0 1-4 0V3zM4 6.5h4M12 6.5h4"/></svg>자석</button>
+      </div>
+      <div id="penedit" hidden>
+        <button id="penback" aria-label="도구로 돌아가기"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg>도구</button>
+        <span id="pencol" role="group" aria-label="색"><button data-col="0" aria-label="보라"></button><button data-col="1" aria-label="하늘"></button><button data-col="2" aria-label="주황"></button><button data-col="3" aria-label="검정"></button></span>
+        <button id="pendel"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 11h7.4l.8-11M8.5 9v5M11.5 9v5"/></svg>삭제</button>
+      </div>
+      <button id="penundo"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg>되돌리기</button>
+      <button id="penoff">완료</button>
+    </div>
   </nav>
 </main>
 <section id="sheet" hidden aria-label="지표">
@@ -83,6 +101,7 @@ applyTheme();
 <script src="hl.js"></script>
 <script src="futures.js"></script>
 <script src="levels.js"></script>
+<script src="draw.js"></script>
 <script src="stock.js"></script>
 </body>
 </html>

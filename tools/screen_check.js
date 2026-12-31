@@ -50,6 +50,7 @@ const run = async (name, dev, page, act, set = {}) => {
   await p.route((u) => u.origin !== base, async (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.endsWith('/levels/latest.json')) return st.level === null ? r.abort() : r.fulfill({headers: cors, body: st.level});
+    if (u.hostname.startsWith('quote.') && u.searchParams.get('codes') && st.many) { const cs = u.searchParams.get('codes').split(','); st.asks = [...(st.asks || []), cs]; return st.many === 'old' ? r.fulfill({status: 400, headers: cors, json: {}}) : r.fulfill({headers: cors, json: cs.map((c) => st.many[c]).filter(Boolean)}); }
     if (u.hostname.startsWith('quote.') && u.searchParams.get('code') && !u.searchParams.get('tf') && (st.quote || (st.quotes || {})[u.searchParams.get('code')])) return r.fulfill({headers: cors, json: {code: u.searchParams.get('code'), ...(st.quote || st.quotes[u.searchParams.get('code')])}});
     if (u.hostname.startsWith('quote.') && u.searchParams.get('min') === 'now' && st.minutes) return r.fulfill({headers: cors, json: st.minutes});
     if (u.hostname === 'api.hyperliquid.xyz' && !st.down) {
@@ -63,6 +64,7 @@ const run = async (name, dev, page, act, set = {}) => {
   await p.routeWebSocket(/^wss:/, (ws) => {
     if (st.live) { st.socket = ws; ws.onMessage((m) => { const q = JSON.parse(m); if (q.subscription && q.subscription.type === 'candle') st.candle = q.subscription; }); }
   });
+  if (st.clock) await p.clock.install({time: new Date(st.clock)});
   await p.addInitScript(() => {   // 캔버스에 쓴 글자를 모아 둔다. 바탕을 새로 칠할 때마다 비워서 마지막 화면만 남긴다(옆 종목 미리보기도 같은 캔버스에 잠깐 그려진다)
     const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.fillRect; window.__t = []; window.__fullPaints = 0; window.__calcCalls = {};
     Object.defineProperty(window, 'Calc', {configurable: true, set(api) {
@@ -199,6 +201,58 @@ const TESTS = [
     ok('가로로 안 넘침', await p.evaluate(() => { const l = document.getElementById('list'); return l.scrollWidth <= l.clientWidth; }));
     await p.reload(); await p.waitForTimeout(500); ok('정렬 기억', await p.getAttribute('#sort [data-sort=gap]', 'aria-pressed') === 'true');
   }, {level: FLOW2}],
+  ['넘기는 순서도 정렬대로', PHONE, HOME + '036540', async ({p, ok, slide}) => {
+    await p.click('#name'); await p.click('#sort [data-sort=pct]'); await p.click('#find-x');
+    const [from, want, plain] = await p.evaluate(([doc, px]) => { const o = (v) => window.Levels.order([], doc, [], 'pct', v), a = o(px), b = o(0), c = a.find((v, i) => a[i + 1] && a[i + 1] !== b[b.indexOf(v) + 1]); return [c, a[a.indexOf(c) + 1], b[b.indexOf(c) + 1]]; }, [JSON.parse(FLOW2), LIST.px]);
+    await p.evaluate((c) => { location.hash = c; }, from); await p.waitForTimeout(700);
+    const r = await p.locator('header').boundingBox(); await slide(330, 40, r.y + 60); await p.waitForTimeout(500); const got = await p.evaluate(() => location.hash.slice(1));
+    ok('등락률순 다음 종목', got === want, {from, want, plain, got});
+  }, {level: FLOW2}],
+  ['목록 장중 가격', PHONE, HOME + '036540', async ({p, st, ok, text}) => {
+    const row = (c) => p.locator(`#list .num[data-code="${c}"]`).first().innerText(), q = (code, c, r) => ({code, t: 20261228, at: '10:30', open: true, c, r}); st.many = {'218410': q('218410', 77700, 9.99), '036540': {...q('036540', 5, 5), t: 20261224}};
+    const old = await p.evaluate(() => 0) || LIST.px['036540'][0].toLocaleString('ko-KR');
+    await p.click('#name'); await p.clock.runFor(900); await p.waitForTimeout(300);
+    ok('새 가격', /77,700\s+\+9.99%/.test(await row('218410')), await row('218410')); ok('오늘 것이 아니면 그대로', (await row('036540')).startsWith(old), await row('036540')); ok('기준 시각', /오늘 10:30 가격 · 30초마다/.test(await text('updated')), await text('updated'));
+    const n = st.asks.length, order = () => p.evaluate(() => [...document.querySelectorAll('#list .num')].map((e) => e.dataset.code).join()); ok('겹치지 않게 한 번에', n === 1 && new Set(st.asks[0]).size === st.asks[0].length && st.asks[0].length <= 100, [n]);
+    await p.click('#sort [data-sort=pct]'); const a = await order(); st.many['218410'] = q('218410', 60000, -9); await p.clock.runFor(31000); await p.waitForTimeout(300);
+    ok('30초 뒤 또', st.asks.length > n && /60,000/.test(await row('218410')), await row('218410')); ok('보는 동안 자리는 그대로', a === await order());
+    await p.click('#find-x'); const k = st.asks.length; await p.clock.runFor(70000); ok('목록을 닫으면 안 물음', st.asks.length === k, [k, st.asks.length]);
+  }, {level: FLOW2, clock: '2026-12-28T10:30:00+09:00', many: {}}],
+  ['옛 시세 서버면 조용히', PHONE, HOME + '036540', async ({p, st, ok}) => { await p.click('#name'); await p.clock.runFor(900); await p.waitForTimeout(300); await p.clock.runFor(100000); await p.waitForTimeout(200); ok('한 번만 물음', st.asks.length === 1, st.asks.length); ok('가격은 그대로', await p.locator('.num b').count() > 3); }, {level: FLOW2, clock: '2026-12-28T10:30:00+09:00', many: 'old'}],
+  ...[['국내', HOME + '437730', 'stock'], ['선물', FUT + 'BTC', 'fut']].map(([who, url, key]) => ['선 긋기 ' + who, PHONE, url, async ({p, ok, tf, sheet, drawn, touch, pixels}) => {
+    await tf('d'); await sheet('#none'); await p.waitForTimeout(400);
+    const box = await p.locator('#cv').boundingBox(), code = url.split('#')[1], P = (fx, fy) => ({x: box.x + box.width * fx, y: box.y + box.height * fy}), tap = async (fx, fy) => { const q = P(fx, fy); await p.touchscreen.tap(q.x, q.y); await p.waitForTimeout(150); };
+    const all = () => p.evaluate(([k, c]) => (JSON.parse(localStorage.getItem(k + '.draw') || '{}')[c] || []), [key, code]), drag = (a, b) => touch(Array.from({length: 9}, (_, i) => ({x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8}))), pick = (k) => p.click(`[data-pen=${k}]`), undo = () => p.isEnabled('#penundo');
+    await tap(0.4, 0.5); ok('켜지 않으면 안 그어짐', !(await all()).length);
+    const h0 = (await p.locator('#stage').boundingBox()).height, clean = await pixels(); await p.click('#pen'); ok('봉 줄 자리에 도구', await p.isVisible('#penbar') && await p.isHidden('.tfs') && (await p.locator('#stage').boundingBox()).height === h0);
+    ok('안 넘침', await p.evaluate(() => { const e = document.getElementById('penbar'); return e.scrollWidth <= e.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
+    await tap(0.4, 0.5); ok('도구를 안 고르면 안 그어짐', !(await all()).length && !await undo());
+    await pick('h'); await tap(0.4, 0.45); let a = await all(); ok('가로선', a.length === 1 && a[0].k === 'h' && a[0].a.p > 0, a); ok('고른 상태와 가격', await p.isVisible('#penedit') && (await drawn(() => p.click('[data-col="2"]'))).length > 0 && (await all())[0].c === 2);
+    const p0 = (await all())[0].a.p; await p.click('#penback'); await p.click('#magnet'); await tap(0.7, 0.45);
+    const y0 = await p.evaluate(() => 0); if (await p.isHidden('#penedit')) { for (const fy of [0.4, 0.42, 0.44, 0.46, 0.48, 0.5]) { await tap(0.7, fy); if (await p.isVisible('#penedit')) { ok('눌러서 다시 고름', true); await drag(P(0.5, fy), P(0.5, fy - 0.12)); break; } } } else await drag(P(0.5, 0.45), P(0.5, 0.33));
+    ok('끌면 옮겨짐', (await all())[0].a.p > p0, [p0, (await all())[0].a.p]); await p.click('#penundo'); ok('되돌리기', (await all())[0].a.p === p0);
+    await p.click('#magnet'); await pick('t'); await tap(0.2, 0.6); ok('첫 점만으로는 저장 안 함', (await all()).length === 1); await tap(0.5, 0.4); a = await all(); ok('추세선', a.length === 2 && a[1].k === 't' && a[1].a.t < a[1].b.t, a[1]);
+    await p.click('#penback'); await pick('b'); await tap(0.3, 0.55); await tap(0.55, 0.35); ok('박스', (await all())[2].k === 'b');
+    await p.click('#penback'); await pick('r'); await tap(0.25, 0.65); await tap(0.6, 0.25); a = await all(); const t = await drawn(() => p.click('#penback')); ok('가격 범위 글자', a[3].k === 'r' && t.some((v) => /^[+-][\d,.]+ \([+-][\d.]+%\) · \d+봉$/.test(v)), t.filter((v) => /봉/.test(v)));
+    const at0 = await p.locator('#home').isHidden(); await drag(P(0.3, 0.8), P(0.8, 0.8)); ok('빈 곳을 끌면 차트가 움직임', at0 && await p.isVisible('#home') && (await all()).length === 4); await p.click('#home');
+    await p.click('#penoff'); ok('끄면 봉 줄이 돌아옴', await p.isVisible('.tfs') && await p.isHidden('#penbar'));
+    const keep = JSON.stringify(await all()); await drag(P(0.5, 0.45), P(0.5, 0.3)); await tap(0.5, 0.45); ok('끈 뒤에는 안 움직임', keep === JSON.stringify(await all()));
+    for (const k of key === 'fut' ? ['w', 'm'] : ['w', 'h4', 'm']) { const s = await drawn(() => tf(k)); await p.waitForTimeout(300); ok(k + '에서도 보임', s.some((v) => /봉$/.test(v) && /%\)/.test(v)), s.slice(-5)); }
+    await p.reload(); await p.waitForTimeout(900); await tf('d'); await p.waitForTimeout(300); ok('새로고침해도 남음', keep === JSON.stringify(await all()));
+    await p.click('#pen'); for (let i = 0; i < 6; i++) { await pick('h'); await tap(0.3 + i * 0.04, 0.3 + i * 0.05); await p.click('#penback'); } ok('열 개', (await all()).length === 10, (await all()).length);
+    await pick('h'); await tap(0.5, 0.5); ok('열한 번째는 안 됨', (await all()).length === 10 && /10개까지/.test(await p.innerText('#msg'))); await p.click('#home').catch(() => {});
+  }]),
+  ['선 긋기 좁은 폰과 고르기', SMALL, HOME + '437730', async ({p, ok, tf}) => {
+    await p.evaluate(() => localStorage.setItem('stock.draw', JSON.stringify({'437730': [{k: 'zz'}, {k: 'h', a: {t: 202612210000, r: 1440, p: 78000}, c: 99}]}))); await p.reload(); await p.waitForTimeout(800); await tf('d'); await p.click('#pen');
+    ok('안 넘침', await p.evaluate(() => { const e = document.getElementById('penbar'), r = [...e.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect()); return e.scrollWidth <= e.clientWidth && r.every((q) => q.right <= innerWidth && q.width >= 24); }));
+    const b = await p.locator('#cv').boundingBox(); let hit = false; for (let y = 60; y < b.height * 0.8 && !hit; y += 14) { await p.touchscreen.tap(b.x + 120, b.y + y); hit = await p.isVisible('#penedit'); } ok('저장된 선을 고름', hit);
+    await p.click('#pendel'); ok('지움', await p.evaluate(() => localStorage.getItem('stock.draw')) === '{}'); await p.click('#penundo'); ok('지운 것 되돌리기', await p.evaluate(() => localStorage.getItem('stock.draw').includes('78000')));
+  }],
+  ['선 긋기 PC', PC, HOME + '437730', async ({p, ok, tf}) => {
+    await tf('d'); await p.click('#pen'); await p.click('[data-pen=t]'); const b = await p.locator('#cv').boundingBox(), n = () => p.evaluate(() => (JSON.parse(localStorage.getItem('stock.draw') || '{}')['437730'] || []).length);
+    await p.mouse.click(b.x + 300, b.y + 250); await p.mouse.move(b.x + 420, b.y + 200, {steps: 4}); await p.mouse.click(b.x + 500, b.y + 180); ok('그어짐', await n() === 1); await p.keyboard.press('Delete'); ok('지우기 키', await n() === 0);
+    await p.click('[data-pen=h]'); await p.keyboard.press('Escape'); ok('Esc로 도구 놓기', await p.getAttribute('[data-pen=h]', 'aria-pressed') === 'false' && await p.isVisible('#penbar')); await p.keyboard.press('Escape'); ok('한 번 더 누르면 끔', await p.isHidden('#penbar'));
+  }],
   ['바뀐 종목 표시', SMALL, HOME + '036540', async ({p, st, ok, text}) => {
     const j = JSON.parse(FLOW2); j.date = '2026-12-28'; j.stocks['218410'].flow.state = '지지 중'; delete j.stocks['036540'].flow; j.stocks['036540'].tier = '관심'; st.level = JSON.stringify(j);
     await p.reload(); await p.waitForTimeout(500); await p.click('#name');
