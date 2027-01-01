@@ -159,6 +159,31 @@
 
   // ---------- 글자 ----------
   const day = (t) => { const s = String(t), y = s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8), hh = s.slice(8); return `${y}.${m}${d ? '.' + d : ''}${hh.length > 2 ? ` ${hh.slice(0, 2)}:${hh.slice(2)}` : hh ? ` ${+hh}시` : ''}`; };
+  /* 종목 메모: 종목마다 한 줄, 이 기기에만(KEY.memo = {코드: 글}). 저장할 때마다 다시 읽어 다른 탭에서 쓴 것을 덮지 않는다 */
+  const memoRead = () => { const j = load(KEY + '.memo', null), o = {}; if (j && typeof j === 'object') for (const [c, v] of Object.entries(j)) if (typeof v === 'string' && v.trim()) o[c] = v.slice(0, 60); return o; };
+  let memos = memoRead(), memoFor = '';   // memoFor: 지금 쓰고 있는 종목
+  const memoLine = (h, code) => { const t = memos[code] || ''; h.querySelector('#memo').hidden = !t; h.querySelector('#memo button').textContent = t; h.querySelector('#memobtn').setAttribute('aria-pressed', !!t); };
+  const memoOpen = () => {
+    if (!D) return; memoFor = D.code; const e = $('#memoin'); e.value = memos[D.code] || ''; $('#memodel').hidden = !e.value;
+    document.body.classList.add('memoing'); e.focus({preventScroll: true}); e.setSelectionRange(e.value.length, e.value.length);
+  };
+  const memoEnd = (text) => {   // null이면 고치지 않고 닫는다
+    const code = memoFor; if (!code) return; memoFor = ''; document.body.classList.remove('memoing'); $('#memoin').blur();
+    const t = text === null ? null : text.replace(/\s+/g, ' ').trim();
+    if (t !== null && t !== (memos[code] || '')) {
+      memos = memoRead(); if (t) memos[code] = t; else delete memos[code];
+      try { localStorage.setItem(KEY + '.memo', JSON.stringify(memos)); } catch (e) { note('저장이 막힌 브라우저라 새로고침하면 사라져요.'); }
+    }
+    if (D) { memoLine($('header'), D.code); renderList(); }
+  };
+  $('#memobtn').onclick = () => (memoFor ? memoEnd($('#memoin').value) : memoOpen());
+  $('#memo button').onclick = memoOpen;
+  $('#memoedit').onsubmit = (e) => { e.preventDefault(); memoEnd($('#memoin').value); };
+  $('#memodel').onclick = () => memoEnd('');
+  for (const b of [$('#memobtn'), $('#memodel'), $('#memook')]) b.addEventListener('mousedown', (e) => e.preventDefault());   // 단추를 눌러도 칸의 초점을 잃지 않게
+  $('#memoin').onblur = () => memoEnd($('#memoin').value);
+  $('#memoin').onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); memoEnd(null); } };
+  addEventListener('storage', (e) => { if (e.key === KEY + '.memo') { memos = memoRead(); if (D) { memoLine($('header'), D.code); renderList(); } } });
   const head = () => {
     const d = D.d, n = d.c.length - 1, p = nowPx(), q = F ? F.prev(D) || p : n ? d.c[n - 1] : p, up = p - q;
     $('#nm').textContent = D.name; $('#code').textContent = F ? D.market : `${D.code} ${D.market}`;
@@ -166,6 +191,7 @@
     $('#chg').textContent = `${up > 0 ? '▲' : up < 0 ? '▼' : ''} ${comma(Math.abs(up))} (${pct((p / q - 1) * 100, 2)})`;
     $('#chg').className = up > 0 ? 'up' : up < 0 ? 'dn' : '';
     $('#now').textContent = F ? '24시간 · ' + (F.live() ? '실시간' : '연결 중') : now && now.open ? '장중 ' + now.at : ''; $('#now').classList.toggle('off', !!F && !F.live());
+    memoLine($('header'), D.code);
     const isFav = fav.includes(D.code);
     $('#fav').textContent = isFav ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', isFav);
     if (LV && levels !== undefined) { const t = LV.title(levels, D.code, d.t); $('#lv span').textContent = t.main; $('#lv small').textContent = t.date;
@@ -974,6 +1000,7 @@
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) live(); });
   const renderList = () => {
+    if (memoFor && D && D.code !== memoFor) memoEnd($('#memoin').value);   // 쓰는 중에 다른 종목으로 가면 쓰던 종목에 남긴다
     sorts(); if (px) live(500);
     if (CMP) { $('#pickbar').hidden = !picking; $('#find').classList.toggle('picking', picking); $('#pickbar span').textContent = `비교할 종목·ETF ${CMP.codes().length}/${CMP.MAX}`; $('#q').placeholder = picking ? '비교할 종목명, 코드, 초성' : '종목명, 코드, 초성'; }
     const box = $('#list'), q = $('#q').value.trim().toLowerCase().replace(/\s/g, ''); box.replaceChildren();
@@ -986,13 +1013,14 @@
         b.onclick = () => { if (on) CMP.remove(v[0]); else if (!CMP.add(v[0])) { $('#pickbar span').textContent = '3개까지예요. 하나를 빼 주세요.'; return; } $('#q').value = ''; cmpDo(); renderList(); box.scrollTop = 0; };
         box.append(b); return;
       }
+      let memo = null; if (memos[v[0]]) { memo = document.createElement('small'); memo.className = 'memo'; memo.textContent = memos[v[0]]; }
       if (!F) {   // 두 줄로: 이름(등급) / 바뀐 점, 순위·셋업, 돌파선까지
         const w = document.createElement('div'), t = document.createElement('div'), ch = s && tier ? newer(v[0], tier) : '', far = sort === 'gap' && s ? LV.away(levels, v[0], px) : null;
         if (ch && c.textContent === '새로') c.textContent = '';
         const say = [ch, c.textContent, far === null ? '' : `돌파선 ${pct(far)}`].filter(Boolean).join(' · ');
         c.textContent = say; if (ch) n.prepend(dot());
-        t.append(...b.children); w.className = 'two'; w.append(t); if (say) w.append(c); b.append(w, price(v[0]));
-      } else b.append(c);
+        t.append(...b.children); w.className = 'two'; w.append(t); if (say) w.append(c); if (memo) w.append(memo); b.append(w, price(v[0]));
+      } else if (memo) { const w = document.createElement('div'), t = document.createElement('div'); w.className = 'two'; t.append(n); w.append(t, memo); b.append(w, c); } else b.append(c);
       if (D && D.code === v[0]) b.setAttribute('aria-current', 'true'); b.onclick = () => { $('#q').value = ''; open(v[0]); renderList(); }; box.append(b); };
     const part = (t, a) => { if (!a.length) return; const h = document.createElement('h4'); h.textContent = t; box.append(h); a.forEach((v) => item(v)); };
     const fold = (name, k, n, small, hot) => {   // 누르면 접고 펴는 제목. 펼쳐져 있으면 true
@@ -1009,7 +1037,7 @@
     if (!q && picking) { const top = new Set([...CMP.codes(), ...CMP.INDEX]), get = (a) => a.map((c) => by.get(c)).filter(Boolean); part('비교 중', get(CMP.codes())); part('지수를 따라가는 ETF', get(CMP.INDEX.filter((c) => !CMP.has(c)))); part('즐겨찾기', get(fav.filter((c) => !top.has(c)))); part('최근 본 종목', get(recent.filter((c) => !top.has(c) && !fav.includes(c)))); part('시가총액 순', list.filter((v) => !v[3] && !top.has(v[0])).slice(0, 30)); return; }
     if (!q) { part('즐겨찾기', (F ? fav : LV.arrange(fav, sort, levels, px)).map((c) => by.get(c)).filter(Boolean)); if (F) { for (const k of new Set(list.map((v) => v[6]))) part(k, list.filter((v) => v[6] === k)); return; } if (LV && list.length) tiers(); part('최근 본 종목', recent.filter((c) => !fav.includes(c)).map((c) => by.get(c)).filter(Boolean)); part('시가총액 순', list.filter((v) => !v[3]).slice(0, 30)); return; }
     const isCho = /^[ㄱ-ㅎ]+$/.test(q);
-    const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? 99 : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
+    const hit = list.map((v, i) => { const s = (isCho ? v[4] : v[5]), k = s.indexOf(q); return {v, k: v[0].toLowerCase().startsWith(q) ? -1 : k < 0 ? (!isCho && !picking && (memos[v[0]] || '').toLowerCase().replace(/\s/g, '').includes(q) ? 2 : 99) : k ? 1 : s.length === q.length ? -1 : 0, i}; }).filter((r) => r.k < 99).sort((a, b) => a.k - b.k || a.v[3] - b.v[3] || a.i - b.i).slice(0, 50);
     hit.forEach((r) => item(r.v));
     if (!hit.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = '맞는 종목이 없어요.' + (scope ? ` 지금은 ${scope} 종목만 있어요.` : ''); box.append(p); }
   };
@@ -1070,7 +1098,7 @@
     };
     // 머무는 동안 양옆 화면을 미리 그려 둔다. 설정·크기·밝기가 바뀌었거나 1분이 지났으면 다시 그린다
     const kept = new Map();
-    const mark = (code) => JSON.stringify([code, fonts, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state(), mine.of(code)]);
+    const mark = (code) => JSON.stringify([code, fonts, wantTf || S.tf, S, W, H, document.documentElement.dataset.theme, document.body.className, !!levels, fav.includes(code), manual[code + ':' + (wantTf || S.tf)], CMP && CMP.state(), mine.of(code), memos[code]]);
     const fresh = (code) => { const k = kept.get(code); return !!k && k.key === mark(code) && Date.now() - k.at < 60000; };
     const forget = (code) => { const k = kept.get(code); if (k) { kept.delete(code); drop(k); } };
     const keep = (code) => { if (fresh(code)) return; forget(code); const k = {code, els: [], key: mark(code), at: Date.now()}; if (real(k)) kept.set(code, k); };
@@ -1078,7 +1106,7 @@
       if (fresh(p.code)) { p.els.forEach(drop1); p.els = kept.get(p.code).els; kept.delete(p.code); p.real = true; } else { forget(p.code); p.real = real(p); }
       if (!p.real) {
         copy(p); const v = list.find((q) => q[0] === p.code), h = p.els[0];
-        h.querySelector('#nm').textContent = v ? v[1] : p.code; h.querySelector('#code').textContent = F ? '' : p.code; h.querySelector('#now').textContent = ''; if (LV) h.querySelector('#trend').style.visibility = 'hidden';
+        h.querySelector('#nm').textContent = v ? v[1] : p.code; h.querySelector('#code').textContent = F ? '' : p.code; h.querySelector('#now').textContent = ''; memoLine(h, p.code); if (LV) h.querySelector('#trend').style.visibility = 'hidden';
         for (const q of ['#last', '#chg']) h.querySelector(q).textContent = h.querySelector(q).textContent.replace(/\d/g, '0');
       }
       for (const e of p.els) { e.classList.toggle('fake', !p.real); main.append(e); }
@@ -1153,7 +1181,7 @@
     };
     // 넘어가는 동안 이름·가격은 옆으로 나가 있으므로, 움직이지 않는 main에서 받아 자리(세로)로 가린다
     const box = (i) => (stay ? stay.els : parts)[i].getBoundingClientRect();
-    const grip = (e) => (!!e.target.closest('#bar') && !pen.on) || !e.target.closest('#bar') && !e.target.closest('#menu') && e.clientY >= box(0).top && e.clientY < box(2).top;
+    const grip = (e) => !e.target.closest('#memoedit') && ((!!e.target.closest('#bar') && !pen.on) || !e.target.closest('#bar') && !e.target.closest('#menu') && e.clientY >= box(0).top && e.clientY < box(2).top);
     let s = null;
     main.addEventListener('pointerdown', (e) => { if (e.isPrimary) s = e.pointerType === 'mouse' || !D || !list.length || !grip(e) ? null : {x: e.clientX, y: e.clientY, on: false, last: [[e.timeStamp, e.clientX]]}; });
     main.addEventListener('pointermove', (e) => {
@@ -1162,6 +1190,7 @@
       if (!s.on) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { s = null; return; }
         if (Math.abs(dx) < 8 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+        if (memoFor) memoEnd($('#memoin').value);
         s.on = true; main.setPointerCapture(e.pointerId); s.to = next();
         const p = side.find((q) => q.gone); if (p) promote(p); else clear();   // 넘어가는 중에 또 밀면 들어오던 화면에서 이어 간다
       }

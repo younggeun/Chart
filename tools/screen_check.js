@@ -248,6 +248,25 @@ const TESTS = [
     const b = await p.locator('#cv').boundingBox(); let hit = false; for (let y = 60; y < b.height * 0.8 && !hit; y += 14) { await p.touchscreen.tap(b.x + 120, b.y + y); hit = await p.isVisible('#penedit'); } ok('저장된 선을 고름', hit);
     await p.click('#pendel'); ok('지움', await p.evaluate(() => localStorage.getItem('stock.draw')) === '{}'); await p.click('#penundo'); ok('지운 것 되돌리기', await p.evaluate(() => localStorage.getItem('stock.draw').includes('78000')));
   }],
+  ...[['국내', HOME + '437730', HOME + '036540', 'stock'], ['선물', FUT + 'BTC', FUT + 'NVDA', 'fut']].map(([who, url, other, key]) => ['종목 메모 ' + who, PHONE, url, async ({p, ok}) => {
+    const code = url.split('#')[1], got = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k + '.memo') || '{}'), key), W = (t) => p.fill('#memoin', t), vis = (q) => p.isVisible(q);
+    ok('처음엔 단추만', await vis('#memobtn') && !await vis('#memo') && !await vis('#memoedit'));
+    await p.click('#memobtn'); ok('바로 쓸 수 있음', await p.evaluate(() => document.activeElement.id) === 'memoin' && !await vis('#memodel')); await W('  눌림목 <b>보는</b>   중 '); await p.click('#memook');
+    ok('저장', (await got())[code] === '눌림목 <b>보는</b> 중' && await p.innerText('#memo') === '눌림목 <b>보는</b> 중' && !await vis('#memoedit'), await got());
+    await p.reload(); await p.waitForTimeout(900); ok('새로고침해도 남음', /눌림목/.test(await p.innerText('#memo')));
+    await p.click('#name'); ok('목록에도', await p.locator('#list .it .memo').first().innerText() === '눌림목 <b>보는</b> 중'); await p.fill('#q', '눌림목보는'.slice(0, 3)); ok('메모로 찾기', await p.locator('#list .it').count() === 1, await p.locator('#list').innerText()); await p.fill('#q', ''); await p.click('#find-x');
+    await p.click('#memo button'); await W('두 번째'); await p.keyboard.press('Enter'); ok('눌러서 고침, 엔터로 저장', (await got())[code] === '두 번째');
+    await p.click('#memobtn'); await W('버릴 글'); await p.keyboard.press('Escape'); ok('Esc는 그대로', (await got())[code] === '두 번째' && await p.innerText('#memo') === '두 번째');
+    await p.click('#memobtn'); await W('쓰다 말고 이동'); await p.evaluate((c) => { location.hash = c; }, other.split('#')[1]); await p.waitForTimeout(900); const g = await got(); ok('옮겨도 쓰던 종목에', g[code] === '쓰다 말고 이동' && Object.keys(g).length === 1 && !await vis('#memo') && !await vis('#memoedit'), g);
+    await p.evaluate((c) => { location.hash = c; }, code); await p.waitForTimeout(700); await p.click('#memobtn'); await p.click('#memodel'); ok('지우기', !Object.keys(await got()).length && !await vis('#memo'));
+    ok('안 넘침', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }]),
+  ['종목 메모 좁은 폰', SMALL, HOME + '064400', async ({p, ok, slide}) => {
+    await p.evaluate(() => localStorage.setItem('stock.memo', JSON.stringify({'064400': '가'.repeat(60), '437730': 5, '036540': ' '}))); await p.reload(); await p.waitForTimeout(900);
+    ok('긴 메모도 다 보임', await p.evaluate(() => { const b = document.querySelector('#memo button'), r = b.getBoundingClientRect(); return b.textContent.length === 60 && r.right <= innerWidth && b.scrollHeight <= b.clientHeight + 1; })); ok('이름이 보임', (await p.locator('#nm').boundingBox()).width > 80, await p.locator('#nm').boundingBox());
+    await p.click('#memobtn'); ok('쓰는 칸도 안 넘침', await p.evaluate(() => document.getElementById('memook').getBoundingClientRect().right <= innerWidth && document.getElementById('memoin').offsetWidth > 110)); await p.fill('#memoin', '밀기 전에 씀');
+    const r = await p.locator('header').boundingBox(); await slide(280, 40, r.y + 60); await p.waitForTimeout(600); ok('쓰다가 밀어도 남음', (await p.evaluate(() => JSON.parse(localStorage.getItem('stock.memo'))['064400'])) === '밀기 전에 씀' && !/064400/.test(await p.evaluate(() => location.hash))); ok('새 종목에는 메모 없음', await p.isHidden('#memo'));
+  }],
   ['그은 것 모두 삭제', SMALL, HOME + '437730', async ({p, ok, tf}) => {
     const q = (v) => ({k: 'h', a: {t: 202612210000, r: 1440, p: v}, c: 0}), all = () => p.evaluate(() => { const v = JSON.parse(localStorage.getItem('stock.draw') || '{}'); return [(v['437730'] || []).length, (v['005930'] || []).length]; });
     await p.evaluate((v) => localStorage.setItem('stock.draw', JSON.stringify(v)), {'437730': [q(78000), q(80000), q(82000)], '005930': [q(170000)]}); await p.reload(); await p.waitForTimeout(800); await tf('d');

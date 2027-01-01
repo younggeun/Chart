@@ -26,7 +26,13 @@ header button,#bar button{touch-action:pan-y}
 #code{color:var(--mut);white-space:nowrap;min-width:0;flex-shrink:9;overflow:hidden;text-overflow:ellipsis}
 .icon{min-width:44px;min-height:40px;font-size:20px;color:var(--mut)}
 #theme{flex:none;margin-left:auto;min-width:40px;min-height:36px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:13px;font-weight:600}
-#fav{flex:none;margin:0 -8px 0 -4px}
+#fav{flex:none;margin:0 -8px 0 -6px}
+#memobtn{flex:none;display:grid;place-items:center;min-width:36px;margin:0 -4px}#memobtn[aria-pressed=true]{color:var(--zz)}
+#memo{margin:2px 0 1px}#memo[hidden],#memoedit{display:none}
+#memo button{display:block;max-width:100%;padding:1px 0 1px 8px;border-left:2.5px solid var(--zz);text-align:left;font-size:13px;line-height:17px;color:var(--fg);overflow-wrap:anywhere}
+body.memoing header:not(.peek) #memo{display:none}body.memoing header:not(.peek) #memoedit{display:flex;gap:6px;padding:4px 0}
+#memoin{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);font:inherit;font-size:16px}
+#memoedit button{flex:none;height:38px;padding:0 11px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--mut)}#memoedit #memook{background:var(--fg);color:var(--bg)}#memodel[hidden]{display:none}
 #fav[aria-pressed=true]{color:#e0a100}
 .px{display:flex;align-items:baseline;gap:9px;font-variant-numeric:tabular-nums}
 .px #now{margin-left:auto;font-size:11px;color:var(--mut);white-space:nowrap}.px #now:not(:empty)::before{content:'';display:inline-block;width:5px;height:5px;margin:0 4px 2px 0;border-radius:50%;background:#2fa866}
@@ -113,6 +119,7 @@ body.pen .tfs,body.pen #ind,body.pen #refib{display:none}
 .two>div{display:flex;align-items:center;gap:6px}
 .it .two span{flex:0 1 auto}
 .two small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px}
+.it .memo{color:var(--fg)}
 .dot{display:inline-block;width:6px;height:6px;margin-right:5px;flex:none;border-radius:50%;background:var(--zz);vertical-align:2px}
 .num{flex:none;display:grid;justify-items:end;font-style:normal;font-variant-numeric:tabular-nums;line-height:18px}
 .num b{font-weight:500}.num em{font-style:normal;font-size:12px;line-height:16px;color:var(--mut)}.num em.up{color:var(--up)}.num em.dn{color:var(--dn)}
@@ -137,7 +144,7 @@ body.full #bar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bot
   .pc{display:inline-flex!important}
   header{display:grid;grid-template-columns:auto auto 1fr;gap:0 18px;align-items:center;padding:10px 16px 2px}
   #sum{margin:0}
-  #lv,#flow,#trend{grid-column:1/-1}
+  #lv,#flow,#trend,#memo,#memoedit{grid-column:1/-1}#memoedit{max-width:520px}
   #fav{margin:0}
   #bar{order:-1;border-top:0;border-bottom:1px solid var(--line);padding:8px 16px}
   main>header{order:-2}
@@ -166,4 +173,4 @@ body.full #menu{display:none}
 #pickbar button{height:34px;padding:0 13px;border-radius:10px;background:var(--fg);color:var(--bg);font-size:13.5px}
 #find.picking .it[aria-pressed=true]{background:var(--panel)}#find.picking .it[aria-pressed=true] small{color:var(--fg);font-weight:600}.it:disabled{opacity:.55;cursor:default}
 #sheet:has(#cmps):has(#more[hidden]){max-height:86dvh}
-@media (max-width:359px){#penbar{gap:1px}#pentools{gap:0}#penbar button{padding:0 2px;font-size:9.5px}#penbar #penoff{padding:0 7px;font-size:12.5px}#penbar #pencol button{width:32px}.pick{padding-left:8px}.pick>span{max-width:110px}.chips .pick button{min-width:30px;padding:0 4px}}
+@media (max-width:359px){#code{display:none}#penbar{gap:1px}#pentools{gap:0}#penbar button{padding:0 2px;font-size:9.5px}#penbar #penoff{padding:0 7px;font-size:12.5px}#penbar #pencol button{width:32px}.pick{padding-left:8px}.pick>span{max-width:110px}.chips .pick button{min-width:30px;padding:0 4px}}

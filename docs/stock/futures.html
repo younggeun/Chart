@@ -40,10 +40,13 @@ applyTheme();
       <button id="name" aria-haspopup="dialog"><span id="nm">24시간 선물</span><i aria-hidden="true"></i></button>
       <small id="code"></small>
       <button id="theme"></button>
+      <button id="memobtn" class="icon" aria-label="메모" aria-pressed="false"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h12v9.5L11.5 17H4zM16 12.5h-4.5V17M7 7h6M7 10h4"/></svg></button>
       <button id="fav" class="icon" aria-pressed="false" aria-label="즐겨찾기">☆</button>
     </div>
     <div class="px"><b id="last">—</b><span id="chg"></span><small id="now"></small></div>
     <p id="sum"></p>
+    <p id="memo" hidden><button></button></p>
+    <form id="memoedit"><input id="memoin" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="이 종목 메모 한 줄" aria-label="메모"><button type="button" id="memodel">지우기</button><button id="memook">저장</button></form>
   </header>
   <div class="legend"><div id="ohlc"></div><div id="mas"></div></div>
   <div id="stage">
