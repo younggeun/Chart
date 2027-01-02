@@ -859,7 +859,7 @@
     let soon = 0, barsChanged = false;
     F.start((bars = true) => {   // 체결이 몰려 와도 0.4초에 한 번만 다시 그린다
       barsChanged ||= bars;
-      if (!soon) soon = setTimeout(() => { soon = 0; const re = barsChanged; barsChanged = false; if (D && B && D[S.tf] && F.on(D, S.tf) && !(drag && drag.k)) { if (re) reload(); head(); } }, 400);
+      if (!soon) soon = setTimeout(() => { soon = 0; if (D && B && D[S.tf] && F.on(D, S.tf) && !(drag && drag.k)) { const re = barsChanged; barsChanged = false; if (re) reload(); head(); } }, 400);   // 손잡이를 옮기는 중이면 표시를 남겨 두고 다음에 그린다
     }, () => { if (!$('#q').value) renderList(); });
     setInterval(() => { if (D && B) head(); }, 5000);
   } else quote = Quote.start((code, q) => {
@@ -1242,6 +1242,6 @@
     renderList();
     if (F) open([h, recent[0], fav[0], 'BTC'].find((c) => list.some((v) => v[0] === c)));
     else if (!asked) open((list.find((v) => v[0] === '000660') || list[0] || ['000660'])[0]);
-    else if (D && B) warm();
+    else if (D && B) { panel(); warm(); }   // 목록보다 먼저 그렸으면 지표 창의 비교 종목이 코드로 적혀 있다
   })();
 })();

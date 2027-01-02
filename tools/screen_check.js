@@ -102,6 +102,12 @@ const TESTS = [
     st.releaseList(); await p.click('#name');
     ok('목록도 나중에 표시', await until(() => document.querySelectorAll('#list .it').length > 0));
   }, {holdList: true}],
+  ['목록이 늦어도 비교 종목 이름', PC, HOME + '437730', async ({p, st, ok, until}) => {
+    st.releaseList(); await p.evaluate(() => localStorage.setItem('stock.cmp', JSON.stringify({on: 1, codes: ['204320']})));
+    await p.reload(); await until(() => document.getElementById('last').textContent === '78,200'); await p.waitForTimeout(500);
+    ok('목록보다 차트가 먼저', st.listWaiting); st.releaseList();
+    ok('코드 대신 이름', await until(() => document.getElementById('cmps').textContent.includes('HL만도')), await p.locator('#cmps').innerText().catch(() => ''));
+  }, {holdList: true}],
   ['십자선 캐시와 지표 지연 계산', PC, HOME + '437730', async ({p, ok, tf, sheet, pixels}) => {
     const settle = () => p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await p.waitForFunction(() => document.getElementById('flow').textContent.includes('지지 중'));
@@ -356,6 +362,21 @@ const TESTS = [
     st.socket.send(JSON.stringify({channel: 'candle', data: {...bar, t: end + STEP['4h'], s: 'BTC'}}));
     await p.waitForTimeout(550); await p.mouse.move(x, y + 1); await p.waitForTimeout(100);
     ok('새 봉이 와도 과거 구간 유지', before === await p.locator('#ohlc span').first().innerText());
+  }, {live: true}],
+  ['피보나치를 옮기는 동안 온 체결', PC, FUT + 'BTC', async ({p, st, ok, tf, until}) => {
+    await tf('h4'); await p.waitForTimeout(500); await p.click('#ind'); await p.click('[data-set=fib]'); await p.click('#done'); await p.waitForTimeout(300);
+    const at = await p.evaluate(() => {   // 커서가 grab으로 바뀌는 곳이 손잡이다
+      const cv = document.getElementById('cv'), b = cv.getBoundingClientRect();
+      for (let y = 5; y < b.height * 0.8; y += 9) for (let x = 5; x < b.width - 60; x += 9) { cv.dispatchEvent(new PointerEvent('pointermove', {pointerId: 1, pointerType: 'mouse', clientX: b.x + x, clientY: b.y + y, bubbles: true})); if (cv.style.cursor === 'grab') return [b.x + x, b.y + y]; }
+      return null;
+    });
+    ok('손잡이 찾음', at); if (!at) return;
+    const end = Math.floor(Date.now() / STEP['4h']) * STEP['4h'], bar = candles('BTC', '4h', end, end)[0], seen = () => window.__t.some((t) => t.startsWith('99,123'));
+    await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0] + 3, at[1] + 2);
+    st.socket.send(JSON.stringify({channel: 'candle', data: {...bar, s: 'BTC', c: '99123', h: '99200'}})); await p.waitForTimeout(600);
+    ok('옮기는 동안에는 그대로', !await p.evaluate(seen)); await p.mouse.up(); await p.mouse.move(0, 0);
+    st.socket.send(JSON.stringify({channel: 'activeAssetCtx', data: {coin: 'BTC', ctx: {midPx: '99123', prevDayPx: '97000', dayNtlVlm: '1'}}}));
+    ok('놓은 뒤 호가만 와도 반영', await until(seen));
   }, {live: true}],
 ];
 (async () => {
